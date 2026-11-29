@@ -110,9 +110,12 @@ def select(mode: str, candidates: list[dict], consistency: float) -> dict[str, A
     # Alternatif tamamlama: havuz 3'ten küçükse moda en yakın diğer adaylarla doldur
     if len(ranked) < 3:
         used = {r["key"] for r in ranked}
-        target = 1.65 if mode == "balanced" else 3.0
-        rest = sorted((c for c in candidates if c["key"] not in used and c["odds"] >= 1.2),
-                      key=lambda c: abs(c["odds"] - target) - c["p"])
+        if mode == "balanced":  # bandın çevresinde en olası seçenekler
+            rest = sorted((c for c in candidates if c["key"] not in used and 1.25 <= c["odds"] <= 2.2),
+                          key=lambda c: -c["p"])
+        else:  # yüksek oranlı bölgede en yüksek beklenen değer
+            rest = sorted((c for c in candidates if c["key"] not in used and 1.9 <= c["odds"] <= 6.0),
+                          key=lambda c: -(c["p"] * c["odds"]))
         for c in rest[: 3 - len(ranked)]:
             ranked.append({**c, "score": 0.0, "confidence_score": confidence(mode, c, consistency),
                            "risk_level": risk_level(c["p"]), "outside_band": True})
