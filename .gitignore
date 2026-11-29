@@ -1,0 +1,19 @@
+# Ortam
+.env
+.venv/
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Veritabanı
+backend/data/*.db
+backend/data/*.db-*
+
+# Frontend
+node_modules/
+frontend/dist/
+
+# Diğer
+.DS_Store
+*.log
