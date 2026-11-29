@@ -1,18 +1,12 @@
-import os
-import tempfile
+import pytest
+from fastapi.testclient import TestClient
 
-os.environ["DEMO_MODE"] = "true"
-os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/test.db"
-
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app.engine.markets import ALL_MARKETS, build_odds, market_probabilities  # noqa: E402
-from app.engine.model import absence_multipliers  # noqa: E402
-from app.engine.poisson import expected_goals, score_matrix  # noqa: E402
-from app.engine.risk import MODES, select  # noqa: E402
-from app.main import app  # noqa: E402
-from app.services.normalize import name_similarity  # noqa: E402
+from app.engine.markets import ALL_MARKETS, build_odds, market_probabilities
+from app.engine.model import absence_multipliers
+from app.engine.poisson import expected_goals, score_matrix
+from app.engine.risk import MODES, select
+from app.main import app
+from app.services.normalize import name_similarity
 
 LEAGUE = {"avg_home": 1.5, "avg_away": 1.2}
 
