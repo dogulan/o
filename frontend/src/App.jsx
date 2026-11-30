@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import AccessGate from './components/AccessGate'
 import AnalysisView from './components/AnalysisView'
+import SettingsPanel from './components/SettingsPanel'
 import { CouponAside, CouponDrawer } from './components/CouponPanel'
 import FilterBar from './components/FilterBar'
 import Header from './components/Header'
 import { IconAlert } from './components/Icons'
 import MatchList, { MatchListSkeleton } from './components/MatchList'
 import { useHashRoute, useLocalState, useMediaQuery } from './hooks/useHashRoute'
-import { api, STANDALONE } from './lib/api'
+import { api, AuthError, STANDALONE } from './lib/api'
 import { addDays, dateKey, DEFAULT_TZ, fold } from './lib/format'
 
 export default function App() {
@@ -14,6 +16,9 @@ export default function App() {
   const [leagues, setLeagues] = useState([])
   const [fixtures, setFixtures] = useState(null)
   const [error, setError] = useState(null)
+  const [feedErrors, setFeedErrors] = useState([])
+  const [gate, setGate] = useState(null) // null | 'setup' | 'pin'
+  const [showSettings, setShowSettings] = useState(false)
   const [selected, setSelected] = useLocalState('filter.leagues.v1', [])
   const [range, setRange] = useLocalState('filter.range.v1', 'week')
   const [mode, setMode] = useLocalState('analysis.mode.v1', 'balanced')
@@ -28,16 +33,33 @@ export default function App() {
     try {
       const res = await api.fixtures()
       setFixtures(res.fixtures)
+      setFeedErrors(res.errors || [])
     } catch (e) {
-      setError(e.message)
+      if (e instanceof AuthError) setGate(e.code === 'setup_required' ? 'setup' : 'pin')
+      else setError(e.message)
     }
   }, [])
 
-  useEffect(() => {
-    api.status().then(setStatus).catch(() => {})
+  const boot = useCallback(async () => {
+    try {
+      const st = await api.status()
+      setStatus(st)
+      if (st.needs_setup) return setGate('setup')
+    } catch {
+      /* durum alınamazsa liste isteği hatayı gösterir */
+    }
     api.leagues().then(setLeagues).catch(() => {})
     loadFixtures()
   }, [loadFixtures])
+
+  useEffect(() => {
+    boot()
+  }, [boot])
+
+  const reloadAll = useCallback(() => {
+    setFixtures(null)
+    boot()
+  }, [boot])
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query), 200)
@@ -95,6 +117,20 @@ export default function App() {
         onQuery={setQuery}
         counts={counts}
       />
+      {status?.mode === 'demo' && !STANDALONE && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-500/[.07] px-3 py-2.5 text-[12.5px] text-amber-100/90 ring-1 ring-amber-500/20">
+          <span>Şu an <b>demo veri</b> gösteriliyor. Gerçek maçlar için API-Football anahtarını girin.</span>
+          <button onClick={() => setShowSettings(true)} className="ml-auto rounded-lg bg-amber-500/20 px-2.5 py-1 font-semibold text-amber-100 hover:bg-amber-500/30">Anahtar gir</button>
+        </div>
+      )}
+      {feedErrors.length > 0 && (
+        <details className="rounded-xl bg-rose-500/[.07] px-3 py-2.5 text-[12.5px] text-rose-100/90 ring-1 ring-rose-500/20">
+          <summary className="cursor-pointer font-semibold">{feedErrors.length} lig yüklenemedi — ayrıntılar</summary>
+          <ul className="mt-2 space-y-1">
+            {feedErrors.map((e) => <li key={e.league_id}><b>{e.league}:</b> {e.error}{e.stale && ' (dünkü veri gösteriliyor)'}</li>)}
+          </ul>
+        </details>
+      )}
       {error ? (
         <div className="card flex flex-col items-center gap-3 p-8 text-center">
           <IconAlert className="text-rose-400" size={26} />
@@ -119,7 +155,18 @@ export default function App() {
 
   return (
     <div className="min-h-[100dvh]">
-      <Header status={status} />
+      <Header status={status} onSettings={!STANDALONE && !gate ? () => setShowSettings(true) : null} />
+      {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} onSaved={reloadAll} />}
+      {gate && (
+        <AccessGate
+          setup={gate === 'setup'}
+          onDone={() => {
+            setGate(null)
+            reloadAll()
+          }}
+        />
+      )}
+      {!gate && (<>
       <div className="mx-auto flex max-w-[1600px]">
         <main className="min-w-0 flex-1 px-4 pb-28 pt-4 lg:px-6 lg:pb-10">
           {split ? (
@@ -152,6 +199,7 @@ export default function App() {
         <CouponAside tz={tz} onOpenMatch={openMatch} />
       </div>
       <CouponDrawer tz={tz} onOpenMatch={openMatch} />
+      </>)}
     </div>
   )
 }

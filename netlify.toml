@@ -1,0 +1,11 @@
+# Netlify: arayüz (frontend/dist) + sunucusuz API (netlify/functions/api.mjs → /api/*)
+[build]
+  command = "npm --prefix frontend ci && npm --prefix frontend run build"
+  publish = "frontend/dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"

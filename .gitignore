@@ -18,3 +18,8 @@ frontend/dist/
 .DS_Store
 *.log
 frontend/dist-standalone/
+
+# Netlify
+.netlify/
+node_modules/
+netlify/test/.out/

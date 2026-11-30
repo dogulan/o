@@ -1,0 +1,9 @@
+{
+  "name": "mac-kupon-analiz-netlify",
+  "private": true,
+  "type": "module",
+  "description": "Netlify sunucusuz fonksiyonları için bağımlılıklar (frontend ve backend kendi klasörlerinde).",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.0"
+  }
+}

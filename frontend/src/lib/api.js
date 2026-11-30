@@ -3,19 +3,47 @@ const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
 export const STANDALONE = import.meta.env.VITE_STANDALONE === 'true'
 const demo = () => import('../demo/api.js')
 
-async function request(path, { signal } = {}) {
-  const res = await fetch(`${BASE}${path}`, { signal, headers: { Accept: 'application/json' } })
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`
+const PIN_KEY = 'access.pin.v1'
+export const pinStore = {
+  get: () => {
     try {
-      const body = await res.json()
-      detail = body.detail || detail
+      return localStorage.getItem(PIN_KEY) || ''
     } catch {
-      /* yanıt JSON değil */
+      return ''
     }
-    throw new Error(detail)
+  },
+  set: (v) => {
+    try {
+      if (v) localStorage.setItem(PIN_KEY, v)
+      else localStorage.removeItem(PIN_KEY)
+    } catch {
+      /* depolama kapalı */
+    }
+  },
+}
+
+export class AuthError extends Error {
+  constructor(message, code) {
+    super(message)
+    this.code = code
   }
-  return res.json()
+}
+
+async function request(path, { signal, method = 'GET', body } = {}) {
+  const headers = { Accept: 'application/json' }
+  const pin = pinStore.get()
+  if (pin) headers['x-app-pin'] = pin
+  if (body) headers['Content-Type'] = 'application/json'
+  const res = await fetch(`${BASE}${path}`, { signal, method, headers, body: body ? JSON.stringify(body) : undefined })
+  let data = null
+  try {
+    data = await res.json()
+  } catch {
+    /* yanıt JSON değil */
+  }
+  if (res.status === 401) throw new AuthError(data?.detail || 'PIN gerekli', data?.code || 'pin_required')
+  if (!res.ok) throw new Error(data?.detail || `HTTP ${res.status}`)
+  return data
 }
 
 export const api = STANDALONE
@@ -31,4 +59,8 @@ export const api = STANDALONE
       fixtures: (opts) => request('/api/fixtures?range=week', opts),
       analysis: (id, mode, refresh = false, opts) =>
         request(`/api/matches/${id}/analysis?mode=${mode}${refresh ? '&refresh=true' : ''}`, opts),
+      setup: (pin) => request('/api/setup', { method: 'POST', body: { pin } }),
+      login: () => request('/api/login', { method: 'POST' }),
+      settings: () => request('/api/settings'),
+      saveSettings: (patch) => request('/api/settings', { method: 'POST', body: patch }),
     }
