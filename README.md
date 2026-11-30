@@ -62,7 +62,19 @@ cd frontend && npm run build:standalone
 
 ---
 
-## 🔑 Canlı Veriye Geçiş
+## ☁️ Kalıcı Sürüm (Netlify)
+
+Uygulama **https://mac-kupon-analiz.netlify.app** adresinde yayında. Bu sürümde bilgisayar açık olmak zorunda değil:
+
+- Arayüz Netlify'dan servis edilir. `/api/*` uçları `netlify/functions/api.mjs` sunucusuz fonksiyonunda çalışır; bu fonksiyon FastAPI backend'in JS karşılığıdır.
+- Önbellek kuralları Python sürümüyle aynıdır ve **Netlify Blobs**'ta tutulur. Oranlar yalnızca bir maç analiz edilirken o ligin tamamı için toplu çekilir; böylece The Odds API'nin aylık kotası korunur.
+- **Erişim:** Netlify hesabıyla giriş (sitenin varsayılan ayarı) ve ilk açılışta oluşturulan **PIN**.
+- **API anahtarları** uygulamadaki ⚙️ **Ayarlar** ekranından girilir. Sunucuda saklanır, tarayıcıya geri gönderilmez ve yeniden yayın gerektirmez. Netlify ortam değişkenleri (`API_FOOTBALL_KEY`, `ODDS_API_KEY`, `GEMINI_API_KEY`) tanımlıysa önceliklidir.
+- API-Football anahtarı yoksa site demo veriyle çalışır.
+
+Fonksiyon testi (sahte dış API + bellek içi Blobs): `node netlify/test/run.mjs`. Yerel önizleme: `node netlify/test/serve.mjs` → http://localhost:8888
+
+## 🔑 Canlı Veriye Geçiş (yerel Python sürümü)
 
 `.env` dosyasını düzenleyin:
 
