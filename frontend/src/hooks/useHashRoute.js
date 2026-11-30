@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 function parse() {
   const h = window.location.hash.replace(/^#/, '')
-  const m = h.match(/^\/match\/(\d+)/)
+  const m = h.match(/^(?:\/match\/|mac-)(\d+)/)
   return { matchId: m ? Number(m[1]) : null }
 }
 
@@ -14,11 +14,10 @@ export function useHashRoute() {
     return () => window.removeEventListener('hashchange', on)
   }, [])
   const openMatch = useCallback((id) => {
-    window.location.hash = `/match/${id}`
+    window.location.hash = `mac-${id}`
   }, [])
   const goHome = useCallback(() => {
-    if (window.history.length > 1 && window.location.hash.startsWith('#/match/')) window.history.back()
-    else window.location.hash = '/'
+    window.location.hash = ''
   }, [])
   return { ...route, openMatch, goHome }
 }

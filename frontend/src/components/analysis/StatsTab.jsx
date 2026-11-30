@@ -93,7 +93,7 @@ function CompareRow({ label, home, away }) {
     <div className="grid grid-cols-[44px_1fr_auto_1fr_44px] items-center gap-2 text-[12px]">
       <span className="num text-right font-semibold text-slate-200">{home?.toFixed(2) ?? '–'}</span>
       <div className="flex justify-end"><div className="h-2 rounded-full bg-emerald-500/70" style={{ width: `${((home || 0) / max) * 100}%` }} /></div>
-      <span className="w-28 text-center text-[11px] text-slate-500">{label}</span>
+      <span className="w-24 text-center text-[11px] leading-tight text-slate-500 sm:w-28">{label}</span>
       <div><div className="h-2 rounded-full bg-violet-500/70" style={{ width: `${((away || 0) / max) * 100}%` }} /></div>
       <span className="num font-semibold text-slate-200">{away?.toFixed(2) ?? '–'}</span>
     </div>
@@ -169,9 +169,9 @@ export default function StatsTab({ data }) {
       </div>
 
       <Section title="Takım Karşılaştırması" icon={<IconUsers size={16} />}>
-        <div className="mb-3 flex items-center justify-between text-[12px]">
-          <div className="flex items-center gap-2"><TeamBadge team={match.home} size={20} /><b className="text-slate-200">{match.home.name}</b><FormPills form={stats.home.form_string} /></div>
-          <div className="flex items-center gap-2"><FormPills form={stats.away.form_string} /><b className="text-slate-200">{match.away.name}</b><TeamBadge team={match.away} size={20} /></div>
+        <div className="mb-3 flex flex-col gap-2 text-[12px] sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-2"><TeamBadge team={match.home} size={20} /><b className="truncate text-slate-200">{match.home.name}</b><FormPills form={stats.home.form_string} /></div>
+          <div className="flex min-w-0 items-center gap-2 sm:flex-row-reverse"><TeamBadge team={match.away} size={20} /><b className="truncate text-slate-200">{match.away.name}</b><FormPills form={stats.away.form_string} /></div>
         </div>
         <div className="space-y-2">
           <CompareRow label="İç saha gol ort." home={hs.gf_home} away={as.gf_home} />

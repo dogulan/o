@@ -52,6 +52,14 @@ npm run dev
 ```
 </details>
 
+### 📱 Kurulumsuz demo (tek HTML dosyası)
+
+`demo/mac-kupon-analiz.html` sunucu ve kurulum gerektirmez: dosyayı telefonda veya bilgisayarda tarayıcıyla açmanız yeterli. Demo motorunun (fikstür, Poisson, risk filtresi, analiz sentezi) tarayıcıda çalışan JavaScript karşılığını içerir. Canlı API ve Gemini kullanmaz. Yeniden üretmek için:
+
+```bash
+cd frontend && npm run build:standalone
+```
+
 ---
 
 ## 🔑 Canlı Veriye Geçiş

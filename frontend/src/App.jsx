@@ -6,7 +6,7 @@ import Header from './components/Header'
 import { IconAlert } from './components/Icons'
 import MatchList, { MatchListSkeleton } from './components/MatchList'
 import { useHashRoute, useLocalState, useMediaQuery } from './hooks/useHashRoute'
-import { api } from './lib/api'
+import { api, STANDALONE } from './lib/api'
 import { addDays, dateKey, DEFAULT_TZ, fold } from './lib/format'
 
 export default function App() {
@@ -99,7 +99,7 @@ export default function App() {
         <div className="card flex flex-col items-center gap-3 p-8 text-center">
           <IconAlert className="text-rose-400" size={26} />
           <p className="font-semibold text-white">Maçlar yüklenemedi</p>
-          <p className="text-[13px] text-slate-400">{error} — Backend çalışıyor mu? (http://127.0.0.1:8000)</p>
+          <p className="text-[13px] text-slate-400">{error}{!STANDALONE && ' — Backend çalışıyor mu? (http://127.0.0.1:8000)'}</p>
           <button className="btn-primary" onClick={loadFixtures}>Tekrar dene</button>
         </div>
       ) : fixtures ? (

@@ -4,7 +4,7 @@
 
 @layer base {
   html { color-scheme: dark; -webkit-tap-highlight-color: transparent; }
-  body { background: radial-gradient(1200px 600px at 10% -10%, rgba(16,185,129,0.06), transparent 60%), #070b12; min-height: 100dvh; }
+  body { color: #e2e8f0; -webkit-font-smoothing: antialiased; margin: 0; background: radial-gradient(1200px 600px at 10% -10%, rgba(16,185,129,0.06), transparent 60%), #070b12; min-height: 100dvh; }
   ::selection { background: rgba(16,185,129,0.35); }
 }
 

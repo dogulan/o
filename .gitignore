@@ -17,3 +17,4 @@ frontend/dist/
 # Diğer
 .DS_Store
 *.log
+frontend/dist-standalone/
