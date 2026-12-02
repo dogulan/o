@@ -638,6 +638,8 @@ public sealed class DockWindow : GlassWindow
             UpdateTray();
             UpdateClock();
             Reposition();
+            // Gizliyken içerik değişmiş olabilir; düzen tamamlanınca bir kez daha ortala
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, Reposition);
         }
     }
 }

@@ -31,7 +31,12 @@ public class GlassWindow : Window
     /// <summary>Windows 11'in yuvarlak pencere köşesi yarıçapı (DIP).</summary>
     public const double DwmCornerRadius = 8;
 
-    public IntPtr Handle { get; private set; }
+    /// <summary>
+    /// Pencere tanıtıcısı; her seferinde Windows'tan okunur. (Önceden SourceInitialized'da saklanıyordu,
+    /// ama WPF bazı olayları — SizeChanged, Loaded — bundan önce tetikleyebiliyor; Windows testinde
+    /// Dock bu yüzden açılışta yerleşemiyor ve sol üstte kalıyordu.)
+    /// </summary>
+    public IntPtr Handle => new WindowInteropHelper(this).Handle;
 
     /// <summary>true: Ultra Performans (layered, bulanıklık yok, serbest şekil).</summary>
     public bool Layered { get; }
@@ -63,7 +68,6 @@ public class GlassWindow : Window
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
-        Handle = new WindowInteropHelper(this).Handle;
         int ex = Native.WS_EX_TOOLWINDOW;
         if (NoActivate) ex |= Native.WS_EX_NOACTIVATE;
         Native.AddExStyle(Handle, ex);
