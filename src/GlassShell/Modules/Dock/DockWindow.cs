@@ -60,16 +60,13 @@ public sealed class DockWindow : GlassWindow
     private readonly FrameworkElement _sepMedia;
     private readonly FrameworkElement _sepTray;
 
-    // AppBar (ekranda yer ayırma)
-    private int _appBarMsg;
-    private bool _appBarRegistered;
-    private string _appBarKey = "";
-    private Native.RECT _appBarRect;
-    private bool _appBarSet;
-    private readonly DispatcherTimer _appBarDebounce;
+    private readonly Button _startButton;
+    private readonly Border _startLogo;
+    private readonly List<Button> _sizedButtons = new();
 
     private bool _suspended;
-    private bool _reserving;
+    /// <summary>O an kullanılan gerçek yükseklik (DIP). Görev çubuğu şeridine sığmak için ayardan küçük olabilir.</summary>
+    private double _h;
 
     public DockWindow(WindowTracker tracker, MediaService media, AudioService audio, SystemStatus status, DockSettings settings)
     {
@@ -81,26 +78,31 @@ public sealed class DockWindow : GlassWindow
         Title = "GlassShell Dock";
         Topmost = true;
         SizeToContent = SizeToContent.Width;
-        Height = settings.Height;
+        _h = settings.Height;
+        Height = _h;
 
         _clockTimer = new DispatcherTimer(DispatcherPriority.Background);
         _clockTimer.Tick += (_, _) => UpdateClock();
-        _appBarDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-        _appBarDebounce.Tick += (_, _) => { _appBarDebounce.Stop(); _appBarKey = ""; Reposition(); };
 
         // ------------------------------------------------------------ kabuk
         // Bulanık modda kenarlığı ve yuvarlak köşeyi Windows 11 (DWM) çizer; Ultra Performans'ta WPF.
-        _shell = new Border { BorderThickness = new Thickness(Layered ? 1 : 0), Padding = new Thickness(10, 0, 14, 0) };
+        _shell = new Border { BorderThickness = new Thickness(Layered ? 1 : 0), Padding = new Thickness(8, 0, 6, 0) };
         _shell.SetResourceReference(Border.BackgroundProperty, "Glass.Surface");
         _shell.SetResourceReference(Border.BorderBrushProperty, "Glass.Stroke");
         _row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         _shell.Child = _row;
         Content = _shell;
+        // Boş alana sağ tık: görev çubuğu menüsünün karşılığı
+        _shell.MouseRightButtonUp += (_, e) => { if (!e.Handled) { e.Handled = true; ShowDockMenu(); } };
 
-        // ------------------------------------------------------------ Başlat
-        var start = new Button { Style = Ui.Style("DockItem"), ToolTip = "Başlat", Content = WindowsLogo(), Margin = new Thickness(0, 0, 2, 0) };
-        start.Click += (_, _) => ShellNative.SendWinCombo();
-        _row.Children.Add(start);
+        // ------------------------------------------------------------ Başlat, Ara, Görev görünümü
+        _startLogo = WindowsLogo();
+        _startButton = new Button { Style = Ui.Style("DockItem"), ToolTip = "Başlat", Content = _startLogo };
+        _startButton.Click += (_, _) => ShellNative.SendWinCombo();
+        _row.Children.Add(_startButton);
+        _row.Children.Add(Sized(TrayButton("\uE721", "Ara (Win+S)", () => ShellNative.SendWinCombo(0x53 /*S*/))));
+        _row.Children.Add(Sized(TrayButton("\uE7C4", "Görev görünümü (Win+Tab)", () => ShellNative.SendWinCombo(0x09 /*Tab*/))));
+        _row.Children.Add(Separator());
 
         // ------------------------------------------------------------ uygulamalar
         _apps = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -128,12 +130,12 @@ public sealed class DockWindow : GlassWindow
         _sepTray = Separator();
         _row.Children.Add(_sepTray);
         var tray = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var chevron = TrayButton("", "Gizli simgeler", TaskbarController.OpenHiddenIcons);
-        _netButton = TrayButton("", "Ağ", () => ShellNative.SendWinCombo(0x41 /*A*/));
-        _volButton = TrayButton(Glyph.Volume, "Ses", () => ShellNative.SendWinCombo(0x41));
+        var chevron = Sized(TrayButton("", "Gizli simgeler", TaskbarController.OpenHiddenIcons));
+        _netButton = Sized(TrayButton("", "Ağ", () => ShellNative.SendWinCombo(0x41 /*A*/)));
+        _volButton = Sized(TrayButton(Glyph.Volume, "Ses", () => ShellNative.SendWinCombo(0x41)));
         _volButton.MouseWheel += OnVolumeWheel;
         _volButton.MouseEnter += (_, _) => UpdateVolumeGlyph();
-        _batButton = TrayButton("", "Pil", () => Ui.Launch("ms-settings:batterysaver"));
+        _batButton = Sized(TrayButton("", "Pil", () => Ui.Launch("ms-settings:batterysaver")));
         tray.Children.Add(chevron);
         tray.Children.Add(_netButton);
         tray.Children.Add(_volButton);
@@ -149,9 +151,16 @@ public sealed class DockWindow : GlassWindow
         _date.HorizontalAlignment = HorizontalAlignment.Right;
         clock.Children.Add(_time);
         clock.Children.Add(_date);
-        _clockButton = new Button { Style = Ui.Style("DockItem"), Content = clock, Padding = new Thickness(8, 4, 8, 4), ToolTip = "Bildirimler ve takvim" };
+        _clockButton = new Button { Style = Ui.Style("DockItem"), Content = clock, Padding = new Thickness(8, 0, 8, 0), ToolTip = "Bildirimler ve takvim" };
         _clockButton.Click += (_, _) => ShellNative.SendWinCombo(0x4E /*N*/);
         _row.Children.Add(_clockButton);
+
+        // ------------------------------------------------------------ masaüstünü göster (sağ uç)
+        var showDesktop = new Button { Style = Ui.Style("DockItem"), Width = 10, Margin = new Thickness(4, 6, 0, 6), ToolTip = "Masaüstünü göster" };
+        showDesktop.Content = new Border { Width = 1.5, Height = 18, Background = null };
+        ((Border)showDesktop.Content).SetResourceReference(Border.BackgroundProperty, "Glass.Stroke");
+        showDesktop.Click += (_, _) => ShellNative.SendWinCombo(0x44 /*D*/);
+        _row.Children.Add(showDesktop);
 
         // ------------------------------------------------------------ olaylar
         _tracker.WindowsChanged += RebuildApps;
@@ -159,10 +168,6 @@ public sealed class DockWindow : GlassWindow
         _media.Changed += OnMediaChanged;
         _status.Changed += UpdateTray;
         SizeChanged += (_, _) => Reposition();
-        SourceInitialized += (_, _) =>
-        {
-            if (HwndSource.FromHwnd(Handle) is { } src) src.AddHook(AppBarHook);
-        };
         Loaded += (_, _) =>
         {
             _tracker.Refresh();
@@ -179,15 +184,13 @@ public sealed class DockWindow : GlassWindow
             _media.Changed -= OnMediaChanged;
             _status.Changed -= UpdateTray;
             _clockTimer.Stop();
-            _appBarDebounce.Stop();
-            UnregisterAppBar();
         };
 
         ApplyLayout(settings);
     }
 
     // ==================================================================== görünüm
-    private static UIElement WindowsLogo()
+    private static Border WindowsLogo()
     {
         var g = new UniformGrid { Rows = 2, Columns = 2, Width = 18, Height = 18 };
         for (int i = 0; i < 4; i++)
@@ -196,13 +199,20 @@ public sealed class DockWindow : GlassWindow
             r.SetResourceReference(Shape.FillProperty, "Glass.Accent");
             g.Children.Add(r);
         }
-        return new Border { Width = 46, Height = 46, Child = g };
+        return new Border { Width = 40, Height = 40, Child = g };
     }
 
     private static FrameworkElement Separator()
     {
         var b = new Border { Width = 1, Height = 26, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         b.SetResourceReference(Border.BackgroundProperty, "Glass.Stroke");
+        return b;
+    }
+
+    /// <summary>Yüksekliği Dock yüksekliğine göre ayarlanacak düğmeleri kaydeder.</summary>
+    private Button Sized(Button b)
+    {
+        _sizedButtons.Add(b);
         return b;
     }
 
@@ -217,117 +227,102 @@ public sealed class DockWindow : GlassWindow
 
     public void ApplyLayout(DockSettings s)
     {
-        // Not: s, App.Settings içindeki aynı nesne olabilir; önceki değeri ayrı alanda tutuyoruz.
-        bool stopReserving = _reserving && !s.ReserveSpace;
-        _reserving = s.ReserveSpace;
         _s = s;
-        Height = s.Height;
-        _shell.CornerRadius = new CornerRadius(ShellRadius(s.Height / 2));
         _mediaGroup.Visibility = s.ShowMedia && _media.Current.HasMedia ? Visibility.Visible : Visibility.Collapsed;
         _sepMedia.Visibility = _mediaGroup.Visibility;
         _trayGroup.Visibility = s.ShowTray ? Visibility.Visible : Visibility.Collapsed;
         _clockButton.Visibility = s.ShowClock ? Visibility.Visible : Visibility.Collapsed;
         _sepTray.Visibility = s.ShowTray || s.ShowClock ? Visibility.Visible : Visibility.Collapsed;
 
-        foreach (var b in _buttons.Values) b.Configure(s.IconSize, s.Magnify);
         _appsSignature = ""; // sabitlenenler değişmiş olabilir
-        if (IsLoaded) RebuildApps();
-
-        if (stopReserving) UnregisterAppBar();
-        _appBarKey = "";
-        if (IsLoaded) Reposition();
+        ApplySize(ComputeHeight());
+        if (IsLoaded)
+        {
+            RebuildApps();
+            Reposition();
+        }
     }
 
-    // ==================================================================== konum ve şekil
+    // ==================================================================== boyut ve konum
+    /// <summary>
+    /// Windows görev çubuğu gizliyken onun boşalttığı şerit (çalışma alanının altı) kullanılır;
+    /// Dock bu şeride sığacak yüksekliğe iner. Böylece Windows'un çalışma alanı hiç değişmez.
+    /// </summary>
+    private int BandPx(MonitorInfo m) => TaskbarController.IsHidden ? m.Bounds.Bottom - m.WorkArea.Bottom : 0;
+
+    private double ComputeHeight()
+    {
+        double h = Math.Clamp(_s.Height, 36, 80);
+        try
+        {
+            var m = Monitors.Get(_s.MonitorIndex);
+            double scale = Handle != IntPtr.Zero ? DpiScale : 1;
+            double band = BandPx(m) / scale;
+            if (band >= 32) h = Math.Min(h, band - 6); // şeritte üstte/altta 3'er px boşluk
+        }
+        catch { /* monitör bilgisi yoksa ayardaki değer */ }
+        return Math.Round(h);
+    }
+
+    /// <summary>Tüm öğeleri verilen Dock yüksekliğine göre ölçekler.</summary>
+    private void ApplySize(double h)
+    {
+        _h = h;
+        Height = h;
+        _shell.CornerRadius = new CornerRadius(ShellRadius(h / 2));
+        double item = h - 6;                                    // düğme yüksekliği
+        double icon = Math.Min(_s.IconSize, item - 10);         // uygulama simgesi
+        _startLogo.Width = _startLogo.Height = item;
+        foreach (var b in _sizedButtons) b.Height = Math.Min(34, item);
+        _mediaCover.Width = _mediaCover.Height = Math.Min(30, item - 6);
+        _mediaPlay.Width = _mediaPlay.Height = Math.Min(32, item - 2);
+        _clockButton.Height = item;
+        bool compact = item < 40; // Windows görev çubuğu şeridi (48 px) içinde
+        _time.FontSize = compact ? 12 : 13;
+        _date.FontSize = compact ? 10.5 : 11;
+        foreach (var b in _buttons.Values) b.Configure(icon, item, _s.Magnify);
+    }
+
+    private double IconSize => Math.Min(_s.IconSize, _h - 16);
+    private double ItemHeight => _h - 6;
+
     public void Reposition()
     {
         if (Handle == IntPtr.Zero || _suspended) return;
         var mon = Monitors.Get(_s.MonitorIndex);
+
+        // DPI veya görev çubuğu şeridi değiştiyse önce yüksekliği güncelle (SizeChanged tekrar buraya gelir)
+        double h = ComputeHeight();
+        if (Math.Abs(h - _h) > 0.5)
+        {
+            ApplySize(h);
+            return;
+        }
+
         PlaceOnMonitor(mon, (m, pw, ph) =>
         {
-            double scale = DpiScale;
-            int margin = (int)Math.Round(_s.BottomMargin * scale);
-            int bottom = _s.ReserveSpace
-                ? ReserveBottom(m, ph + margin * 2).Bottom - margin
-                : m.WorkArea.Bottom - margin;
-            return (m.Bounds.Left + (m.Bounds.Width - pw) / 2, bottom - ph);
+            int x = m.Bounds.Left + (m.Bounds.Width - pw) / 2;
+            int band = BandPx(m);
+            if (band >= ph) return (x, m.WorkArea.Bottom + (band - ph) / 2); // görev çubuğunun yerinde
+            int margin = (int)Math.Round(_s.BottomMargin * DpiScale);
+            return (x, m.WorkArea.Bottom - margin - ph);                      // pencerelerin üstünde yüzer
         });
     }
 
-    // ==================================================================== AppBar (yer ayırma)
-    /// <summary>
-    /// Ekranın altında Dock kadar yer ayırır: maksimize pencereler Dock'un üstünde biter.
-    /// Windows görev çubuğu görünürse Windows bizi otomatik olarak onun üstüne yerleştirir.
-    /// </summary>
-    private Native.RECT ReserveBottom(MonitorInfo m, int heightPx)
-    {
-        string key = $"{m.Device}|{m.Bounds.Left},{m.Bounds.Top},{m.Bounds.Right},{m.Bounds.Bottom}|{heightPx}";
-        if (key == _appBarKey && _appBarRegistered) return _appBarRect;
+    /// <summary>Explorer yeniden başladı: görev çubuğu yeniden oluştu (TaskbarController tekrar gizler).</summary>
+    public void OnExplorerRestarted() => Reposition();
 
-        if (!_appBarRegistered)
+    private void ShowDockMenu()
+    {
+        App.Instance.Tray.ShowMenu(new List<TrayMenuItem>
         {
-            _appBarMsg = (int)Native.RegisterWindowMessage("GlassShellDockAppBar");
-            var reg = ShellNative.NewAppBarData(Handle);
-            reg.uCallbackMessage = _appBarMsg;
-            _appBarRegistered = ShellNative.SHAppBarMessage(ShellNative.ABM_NEW, ref reg) != UIntPtr.Zero;
-            if (!_appBarRegistered)
-            {
-                Log.Info("AppBar kaydı yapılamadı; yer ayırmadan devam ediliyor");
-                return m.WorkArea;
-            }
-        }
-
-        var d = ShellNative.NewAppBarData(Handle);
-        d.uEdge = ShellNative.ABE_BOTTOM;
-        d.rc = new Native.RECT { Left = m.Bounds.Left, Right = m.Bounds.Right, Bottom = m.Bounds.Bottom, Top = m.Bounds.Bottom - heightPx };
-        ShellNative.SHAppBarMessage(ShellNative.ABM_QUERYPOS, ref d);
-        d.rc.Top = d.rc.Bottom - heightPx; // Windows alt kenarı yukarı taşımış olabilir; yüksekliği koru
-
-        // Aynı alanı tekrar ayırmak Windows'un çalışma alanını yeniden hesaplatır (masaüstü simgeleri
-        // yeniden dizilebilir). Yalnızca gerçekten değiştiyse gönder.
-        bool same = _appBarRect.Left == d.rc.Left && _appBarRect.Top == d.rc.Top
-                    && _appBarRect.Right == d.rc.Right && _appBarRect.Bottom == d.rc.Bottom;
-        if (!same || !_appBarSet)
-        {
-            ShellNative.SHAppBarMessage(ShellNative.ABM_SETPOS, ref d);
-            _appBarSet = true;
-        }
-
-        _appBarRect = d.rc;
-        _appBarKey = key;
-        return d.rc;
-    }
-
-    private void UnregisterAppBar()
-    {
-        if (!_appBarRegistered || Handle == IntPtr.Zero) return;
-        var d = ShellNative.NewAppBarData(Handle);
-        ShellNative.SHAppBarMessage(ShellNative.ABM_REMOVE, ref d);
-        _appBarRegistered = false;
-        _appBarSet = false;
-        _appBarRect = default;
-        _appBarKey = "";
-    }
-
-    /// <summary>Explorer yeniden başlayınca AppBar kayıtları silinir; yeniden kaydol.</summary>
-    public void OnExplorerRestarted()
-    {
-        _appBarRegistered = false;
-        _appBarSet = false;
-        _appBarRect = default;
-        _appBarKey = "";
-        Reposition();
-    }
-
-    private IntPtr AppBarHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (_appBarMsg != 0 && msg == _appBarMsg && wParam.ToInt32() == ShellNative.ABN_POSCHANGED)
-        {
-            _appBarDebounce.Stop();
-            _appBarDebounce.Start();
-            handled = true;
-        }
-        return IntPtr.Zero;
+            new("Görev Yöneticisi", () => Ui.Launch("taskmgr.exe")),
+            new("Windows ayarları", () => Ui.Launch("ms-settings:")),
+            TrayMenuItem.Separator,
+            new("GlassShell ayarları…", () => App.Instance.ShowSettings()),
+            new("Windows görev çubuğunu geri getir", () => App.Settings.Update(x => x.Dock.TaskbarMode = TaskbarMode.Untouched),
+                Enabled: TaskbarController.IsHidden),
+        });
     }
 
     // ==================================================================== uygulamalar
@@ -353,7 +348,7 @@ public sealed class DockWindow : GlassWindow
                 }
                 if (!_buttons.TryGetValue(a.Key, out var btn))
                 {
-                    btn = new DockAppButton(a, _s.IconSize, _s.Magnify);
+                    btn = new DockAppButton(a, IconSize, ItemHeight, _s.Magnify);
                     btn.Click += (s, _) => OnAppClick(((DockAppButton)s!).App);
                     btn.MouseRightButtonUp += (s, e) => { e.Handled = true; ShowAppMenu(((DockAppButton)s!).App); };
                     btn.PreviewMouseDown += (s, e) =>

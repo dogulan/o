@@ -24,7 +24,9 @@ public sealed class App : Application
 
     private readonly string[] _args;
     private readonly EventWaitHandle _showSettingsEvent;
+    private readonly EventWaitHandle _quitEvent;
     private RegisteredWaitHandle? _showSettingsWait;
+    private RegisteredWaitHandle? _quitWait;
 
     public PerformanceGuard Guard { get; } = new();
     public MediaService Media { get; private set; } = null!;
@@ -42,11 +44,12 @@ public sealed class App : Application
     private bool _layeredMode;
     private bool _exiting;
 
-    public App(string[] args, EventWaitHandle showSettingsEvent)
+    public App(string[] args, EventWaitHandle showSettingsEvent, EventWaitHandle quitEvent)
     {
         Instance = this;
         _args = args;
         _showSettingsEvent = showSettingsEvent;
+        _quitEvent = quitEvent;
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         DispatcherUnhandledException += (_, e) =>
@@ -61,7 +64,7 @@ public sealed class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        Log.Info($"GlassShell başlıyor ({Environment.OSVersion}, {Environment.Version})");
+        Log.Info($"Sistem: {Environment.OSVersion}, .NET {Environment.Version}");
 
         Settings = new SettingsService();
         Settings.Load();
@@ -70,12 +73,13 @@ public sealed class App : Application
         ThemeManager.Apply(Settings.Current.Theme);
         _layeredMode = GlassWindow.IsLayeredMode(Settings.Current.Theme);
 
-        // Kayıt defterindeki gerçek otomatik başlatma durumunu ayarla eşitle
-        if (Autostart.IsEnabled() != Settings.Current.General.AutoStart)
+        // Otomatik başlatma kaydı her açılışta BU exe'yi göstersin (yeni sürüm farklı klasörde olabilir)
+        if (Settings.Current.General.AutoStart || Autostart.IsEnabled())
             Autostart.Set(Settings.Current.General.AutoStart);
 
-        // Önceki oturum çöktüyse ve Dock artık kapalıysa görev çubuğunu geri getir
-        if (!Settings.Current.Dock.Enabled) TaskbarController.Restore();
+        // Önceki bir oturum (veya eski sürüm) görev çubuğunu değiştirip düzgün kapanmadıysa önce
+        // temiz duruma dön; Dock başlarken istenen modu yeniden uygular.
+        TaskbarController.Restore();
 
         // ---------------- servisler
         Status = new SystemStatus(Dispatcher);
@@ -83,7 +87,7 @@ public sealed class App : Application
         _ = Media.InitializeAsync();
 
         Tray = new TrayHost();
-        Tray.ShowIcon("GlassShell");
+        Tray.ShowIcon(TrayTooltip);
         Tray.LeftClick += ShowSettings;
         Tray.ClipboardChanged += ClipboardHistory.OnClipboardUpdate;
         Tray.DisplayChanged += OnDisplayChanged;
@@ -110,6 +114,10 @@ public sealed class App : Application
 
         _showSettingsWait = ThreadPool.RegisterWaitForSingleObject(_showSettingsEvent,
             (_, _) => Dispatcher.InvokeAsync(ShowSettings), null, Timeout.Infinite, executeOnlyOnce: false);
+        // Yeni bir sürüm açıldığında bu kopyadan düzgünce kapanmasını ister
+        _quitWait = ThreadPool.RegisterWaitForSingleObject(_quitEvent,
+            (_, _) => Dispatcher.InvokeAsync(() => { Log.Info("Yeni kopya devralıyor; kapanılıyor"); ExitApp(); }),
+            null, Timeout.Infinite, executeOnlyOnce: true);
 
         // Elle açıldıysa (masaüstü kısayolu, exe'ye çift tık) ayarları göster;
         // Windows ile otomatik başladıysa sessizce arka planda çalış.
@@ -140,7 +148,7 @@ public sealed class App : Application
         var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         t.Tick += (_, _) =>
         {
-            if (readyAt is null && DesktopIcons.IsShellReady()) readyAt = DateTime.UtcNow;
+            if (readyAt is null && TaskbarController.IsShellReady()) readyAt = DateTime.UtcNow;
             bool settled = readyAt is not null && DateTime.UtcNow - readyAt.Value > TimeSpan.FromSeconds(4);
             if (settled || DateTime.UtcNow - started > TimeSpan.FromSeconds(90))
             {
@@ -222,7 +230,7 @@ public sealed class App : Application
                 Log.Error($"Uyku/uyanma hatası: {m.DisplayName}", ex);
             }
         }
-        Tray.SetTooltip(suspended ? "GlassShell — uykuda" : "GlassShell");
+        Tray.SetTooltip(suspended ? TrayTooltip + " — uykuda" : TrayTooltip);
         if (suspended) MemoryTrimmer.Trim();
     }
 
@@ -237,6 +245,8 @@ public sealed class App : Application
             Guard.Check();
         });
     }
+
+    private static string TrayTooltip => $"GlassShell {Program.Version}";
 
     // ==================================================================== kısayollar
     private void RegisterHotkeys()
@@ -262,7 +272,7 @@ public sealed class App : Application
             new TrayMenuItem("Dinamik Çentik", () => Settings.Update(x => x.Notch.Enabled = !x.Notch.Enabled), s.Notch.Enabled),
             new TrayMenuItem("Yüzen Dock", () => Settings.Update(x => x.Dock.Enabled = !x.Dock.Enabled), s.Dock.Enabled),
             new TrayMenuItem("Windows görev çubuğunu göster", () => Settings.Update(x =>
-                x.Dock.TaskbarMode = x.Dock.TaskbarMode == TaskbarMode.Untouched ? TaskbarMode.AutoHide : TaskbarMode.Untouched),
+                x.Dock.TaskbarMode = x.Dock.TaskbarMode == TaskbarMode.Untouched ? TaskbarMode.Hidden : TaskbarMode.Untouched),
                 s.Dock.TaskbarMode == TaskbarMode.Untouched || !s.Dock.Enabled, s.Dock.Enabled),
             new TrayMenuItem("Otomatik oyun modu", () => Settings.Update(x => x.General.GameModeEnabled = !x.General.GameModeEnabled), s.General.GameModeEnabled),
             new TrayMenuItem("Tümünü duraklat", () => Guard.ManualPause = !Guard.ManualPause, Guard.ManualPause),
@@ -310,7 +320,6 @@ public sealed class App : Application
     {
         if (_exiting) return;
         _exiting = true;
-        DesktopIcons.Snapshot(); // görev çubuğu geri gelince Windows simgeleri yeniden dizmesin
         try
         {
             Settings.Flush();
@@ -324,11 +333,11 @@ public sealed class App : Application
             Media.Dispose();
             Tray.Dispose();
             _showSettingsWait?.Unregister(null);
+            _quitWait?.Unregister(null);
         }
         finally
         {
             TaskbarController.Restore(); // ne olursa olsun görev çubuğu geri gelsin
-            DesktopIcons.RestoreBlocking();
             Log.Info("GlassShell kapandı");
             Shutdown();
         }

@@ -109,7 +109,7 @@ public sealed class SettingsWindow : Window
         };
     }
 
-    private static string AppVersion => typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
+    private static string AppVersion => Program.Version;
 
     private void OnSuspendChanged(bool _) => UpdateStatus();
     private void OnThemeChanged(ThemeSettings _) => ApplyTitleBarTheme();
@@ -460,23 +460,22 @@ public sealed class SettingsWindow : Window
 
         p.Children.Add(Card(
             Row("Dock'u göster", null, Switch(d.Enabled, v => _settings.Update(x => x.Dock.Enabled = v))),
-            Row("Ekranda yer ayır", "Maksimize pencereler Dock'un üstünde biter; Dock hiçbir pencerenin altında kalmaz.",
-                Switch(d.ReserveSpace, v => _settings.Update(x => x.Dock.ReserveSpace = v))),
             Row("Üzerine gelince büyüt", null, Switch(d.Magnify, v => _settings.Update(x => x.Dock.Magnify = v)))
         ));
 
         p.Children.Add(Section("Windows görev çubuğu"));
         var (tb, tbPanel) = Segmented();
-        foreach (var (mode, label) in new[] { (TaskbarMode.Untouched, "Dokunma"), (TaskbarMode.AutoHide, "Otomatik gizle"), (TaskbarMode.Hidden, "Tamamen gizle") })
+        foreach (var (mode, label) in new[] { (TaskbarMode.Hidden, "Dock görev çubuğunun yerini alsın"), (TaskbarMode.Untouched, "Windows görev çubuğu kalsın") })
         {
             var m = mode;
             var rb = new RadioButton { Content = label, GroupName = "taskbar", Style = Ui.Style("SegButton"), IsChecked = d.TaskbarMode == m };
             rb.Checked += (_, _) => _settings.Update(x => x.Dock.TaskbarMode = m);
             tbPanel.Children.Add(rb);
         }
-        var tbNote = Ui.Text("Explorer'a dokunulmaz ve her şey geri alınabilir: GlassShell kapanınca, Acil Çıkış'ta " +
-                             "(Ctrl+Alt+Shift+End) veya bir çökmeden sonraki ilk açılışta görev çubuğu eski hâline döner. " +
-                             "\"Tamamen gizle\" modunda Dock'taki ˄ oku gizli tepsi simgelerini açar.", 12, null, "Glass.FgDim");
+        var tbNote = Ui.Text("Windows görev çubuğu gizlenir ve Dock tam onun yerine oturur. Windows'un ekran düzeni değişmez: " +
+                             "masaüstü simgeleri yerinde kalır, pencereler eskisi gibi aynı yerde biter, fare aşağı inince eski çubuk açılmaz. " +
+                             "Başlat, arama, görev görünümü, tepsi, bildirimler ve masaüstünü göster Dock'tan çalışır. " +
+                             "GlassShell kapanınca, Acil Çıkış'ta (Ctrl+Alt+Shift+End) veya bir çökmeden sonraki ilk açılışta görev çubuğu geri gelir.", 12, null, "Glass.FgDim");
         tbNote.TextWrapping = TextWrapping.Wrap;
         p.Children.Add(Card(tb, tbNote));
 
@@ -503,9 +502,9 @@ public sealed class SettingsWindow : Window
 
         p.Children.Add(Section("Boyut"));
         p.Children.Add(Card(
-            Row("Yükseklik", null, ValueSlider(44, 72, d.Height, v => $"{v:0} px", v => _settings.Update(x => x.Dock.Height = Math.Round(v)))),
+            Row("Yükseklik", "Görev çubuğunun yerindeyken Dock o şeride sığacak kadar küçülür.", ValueSlider(36, 72, d.Height, v => $"{v:0} px", v => _settings.Update(x => x.Dock.Height = Math.Round(v)))),
             Row("Simge boyutu", null, ValueSlider(24, 44, d.IconSize, v => $"{v:0} px", v => _settings.Update(x => x.Dock.IconSize = Math.Round(v)))),
-            Row("Alttan boşluk", null, ValueSlider(0, 30, d.BottomMargin, v => $"{v:0} px", v => _settings.Update(x => x.Dock.BottomMargin = Math.Round(v))))
+            Row("Alttan boşluk", "Yalnızca Windows görev çubuğu kaldığında (Dock yüzerken).", ValueSlider(0, 30, d.BottomMargin, v => $"{v:0} px", v => _settings.Update(x => x.Dock.BottomMargin = Math.Round(v))))
         ));
 
         p.Children.Add(Section("Sabitlenmiş uygulamalar"));

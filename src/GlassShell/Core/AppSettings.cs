@@ -19,16 +19,16 @@ public enum TaskbarMode
 {
     /// <summary>Windows görev çubuğuna dokunma.</summary>
     Untouched,
-    /// <summary>Otomatik gizle: fare ekranın en altına gidince görünür.</summary>
+    /// <summary>Eski (v0.2) değer; artık Hidden olarak ele alınır.</summary>
     AutoHide,
-    /// <summary>Tamamen gizle (Dock'un "gizli simgeler" oku gerektiğinde kısa süre gösterir).</summary>
+    /// <summary>Windows görev çubuğu gizlenir, Dock onun şeridine oturur (çalışma alanı değişmez).</summary>
     Hidden,
 }
 
 /// <summary>%AppData%\GlassShell\settings.json içine kaydedilen tüm ayarlar.</summary>
 public sealed class AppSettings
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
     public int Version { get; set; } = CurrentVersion;
     public GeneralSettings General { get; set; } = new();
     public ThemeSettings Theme { get; set; } = new();
@@ -84,8 +84,8 @@ public sealed class DockSettings
     public double IconSize { get; set; } = 32;
     /// <summary>Ekranın altından boşluk.</summary>
     public double BottomMargin { get; set; } = 10;
-    /// <summary>Maksimize pencereler Dock'un üstünde dursun (ekranda yer ayır).</summary>
-    public bool ReserveSpace { get; set; } = true;
+    /// <summary>Kullanılmıyor (v0.2). Dock artık çalışma alanını değiştirmiyor; JSON uyumluluğu için duruyor.</summary>
+    public bool ReserveSpace { get; set; }
     /// <summary>Üzerine gelince simge büyüsün.</summary>
     public bool Magnify { get; set; } = true;
     public bool ShowMedia { get; set; } = true;

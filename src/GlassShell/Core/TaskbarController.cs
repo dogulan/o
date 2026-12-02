@@ -8,11 +8,17 @@ using GlassShell.Interop;
 namespace GlassShell.Core;
 
 /// <summary>
-/// Windows'un kendi görev çubuğunu explorer.exe'ye dokunmadan yönetir.
+/// Windows'un kendi görev çubuğunu explorer.exe'ye dokunmadan gizler; Dock onun yerini alır.
 ///
-/// Güvenlik: Değişiklik yapmadan önce orijinal durum diske yazılır (taskbar-state.json).
-/// GlassShell çökse bile bir sonraki açılışta, Acil Çıkış'ta veya
-/// "GlassShell.exe --restore-taskbar" komutuyla görev çubuğu eski hâline döner.
+/// ÖNEMLİ TASARIM KARARI: Görev çubuğunun "otomatik gizle" ayarı DEĞİŞTİRİLMEZ ve ekranda yer
+/// ayrılmaz (AppBar yok). Sadece görev çubuğu penceresi gizlenir. Böylece Windows'un çalışma
+/// alanı (maksimize pencerelerin bittiği yer) hiç değişmez:
+///  - masaüstü simgeleri yeniden dizilmez (v0.2'deki "simgeler dağılıyor" hatası),
+///  - fare ekranın altına gidince orijinal görev çubuğu açılmaz,
+///  - Dock, görev çubuğunun boşalttığı şeride oturur.
+///
+/// Güvenlik: Durum diske yazılır (taskbar-state.json). GlassShell çökse bile bir sonraki
+/// açılışta, Acil Çıkış'ta veya "GlassShell.exe --restore-taskbar" ile görev çubuğu geri gelir.
 /// </summary>
 public static class TaskbarController
 {
@@ -51,10 +57,9 @@ public static class TaskbarController
                 Log.Info("Görev çubuğunun orijinal durumu kaydedildi");
             }
 
-            _mode = mode;
-            SetAutoHide(true);
-            SetTraysVisible(mode != TaskbarMode.Hidden || _peeking);
-            if (mode == TaskbarMode.Hidden) InstallShowHook(); else RemoveShowHook();
+            _mode = TaskbarMode.Hidden; // eski "AutoHide" değeri de gizle olarak ele alınır
+            SetTraysVisible(_peeking);
+            InstallShowHook();
         }
         catch (Exception ex)
         {
@@ -73,7 +78,9 @@ public static class TaskbarController
             if (!File.Exists(StateFile)) return;
             var saved = JsonSerializer.Deserialize<SavedState>(File.ReadAllText(StateFile));
             SetTraysVisible(true);
-            SetAutoHide(saved?.OriginalAutoHide ?? false);
+            // v0.2.x otomatik gizlemeyi açmıştı; kullanıcının orijinal ayarı farklıysa geri al.
+            bool original = saved?.OriginalAutoHide ?? false;
+            if (IsAutoHide() != original) SetAutoHide(original);
             File.Delete(StateFile);
             Log.Info("Görev çubuğu orijinal hâline döndürüldü");
         }
@@ -95,6 +102,20 @@ public static class TaskbarController
         if (tray != IntPtr.Zero && Native.IsWindowVisible(tray)) SetTraysVisible(false);
     }
 
+    /// <summary>Dock'un görev çubuğunun şeridine oturması gerekiyor mu?</summary>
+    public static bool IsHidden => _mode == TaskbarMode.Hidden;
+
+    /// <summary>Masaüstü (simgeler ve görev çubuğu) yüklendi mi? Oturum açılışında beklemek için.</summary>
+    public static bool IsShellReady()
+    {
+        if (ShellNative.FindWindow("Shell_TrayWnd", null) == IntPtr.Zero) return false;
+        IntPtr defView = ShellNative.FindWindowEx(ShellNative.FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null);
+        IntPtr w = IntPtr.Zero;
+        while (defView == IntPtr.Zero && (w = ShellNative.FindWindowEx(IntPtr.Zero, w, "WorkerW", null)) != IntPtr.Zero)
+            defView = ShellNative.FindWindowEx(w, IntPtr.Zero, "SHELLDLL_DefView", null);
+        return defView != IntPtr.Zero;
+    }
+
     /// <summary>Explorer yeniden başladığında (TaskbarCreated) ayarı yeniden uygula.</summary>
     public static void Reapply()
     {
@@ -103,7 +124,7 @@ public static class TaskbarController
 
     /// <summary>
     /// Gizli simgeler (tepsi taşma menüsü): Win+B tepsi okunu seçer, Enter açar.
-    /// "Tamamen gizle" modunda görev çubuğu bu süre için görünür olur, kullanıcı işini bitirince tekrar gizlenir.
+    /// Gizli modda görev çubuğu bu süre için görünür olur, kullanıcı işini bitirince tekrar gizlenir.
     /// </summary>
     public static void OpenHiddenIcons()
     {

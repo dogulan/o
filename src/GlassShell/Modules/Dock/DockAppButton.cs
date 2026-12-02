@@ -43,7 +43,7 @@ public sealed class DockAppButton : Button
 
     public DockApp App { get; private set; }
 
-    public DockAppButton(DockApp app, double iconSize, bool magnify)
+    public DockAppButton(DockApp app, double iconSize, double itemHeight, bool magnify)
     {
         App = app;
         _magnify = magnify;
@@ -77,23 +77,24 @@ public sealed class DockAppButton : Button
             Visibility = Visibility.Collapsed,
         };
 
-        var g = new Grid { Width = iconSize + 14, Height = iconSize + 14 };
+        var g = new Grid { Width = iconSize + 14, Height = itemHeight };
         g.Children.Add(_iconHost);
         g.Children.Add(_indicator);
         Content = g;
         Margin = new Thickness(1, 0, 1, 0);
 
-        MouseEnter += (_, _) => Animate(_magnify ? 1.16 : 1.0);
+        MouseEnter += (_, _) => Animate(_magnify ? 1.12 : 1.0);
         MouseLeave += (_, _) => Animate(1.0);
         ToolTipOpening += (_, _) => ToolTip = BuildTooltip();
         SetIcon();
     }
 
-    public void Configure(double iconSize, bool magnify)
+    public void Configure(double iconSize, double itemHeight, bool magnify)
     {
         _magnify = magnify;
         _image.Width = _image.Height = iconSize;
-        ((Grid)Content).Width = ((Grid)Content).Height = iconSize + 14;
+        ((Grid)Content).Width = iconSize + 14;
+        ((Grid)Content).Height = itemHeight;
     }
 
     public void SetApp(DockApp app)

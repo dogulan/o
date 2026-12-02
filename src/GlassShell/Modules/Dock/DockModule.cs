@@ -15,7 +15,6 @@ public sealed class DockModule : IModule
     private readonly SystemStatus _status;
     private readonly WindowTracker _tracker = new();
     private DockWindow? _window;
-    private string _workAreaSignature = "";
 
     public DockModule(MediaService media, AudioService audio, SystemStatus status)
     {
@@ -46,31 +45,21 @@ public sealed class DockModule : IModule
             App.Settings.SaveNow();
         }
 
-        // Görev çubuğu ve yer ayırma Windows'un çalışma alanını değiştirir: simgeleri koru
-        DesktopIcons.Snapshot();
         _status.Start();
         _tracker.SetPaused(false);
+        TaskbarController.Apply(s.TaskbarMode);
         _window = new DockWindow(_tracker, _media, _audio, _status, s);
         _window.Show();
-        TaskbarController.Apply(s.TaskbarMode);
-        _workAreaSignature = WorkAreaSignature(s);
-        DesktopIcons.RestoreSoon();
     }
 
     public void Stop()
     {
-        DesktopIcons.Snapshot();
         TaskbarController.Restore();
         _window?.Close();
         _window = null;
         _tracker.SetPaused(true);
         _status.Stop();
-        DesktopIcons.RestoreSoon();
     }
-
-    /// <summary>Çalışma alanını etkileyen Dock ayarları (değişirse masaüstü simgeleri korunur).</summary>
-    private static string WorkAreaSignature(DockSettings d)
-        => $"{d.TaskbarMode}|{d.ReserveSpace}|{d.Height}|{d.BottomMargin}|{d.MonitorIndex}";
 
     public void Suspend()
     {
@@ -86,26 +75,20 @@ public sealed class DockModule : IModule
 
     public void ApplySettings(AppSettings s)
     {
-        string sig = WorkAreaSignature(s.Dock);
-        bool workAreaChanges = sig != _workAreaSignature;
-        _workAreaSignature = sig;
-        if (workAreaChanges) DesktopIcons.Snapshot();
-
-        if (TaskbarController.CurrentMode != s.Dock.TaskbarMode)
+        bool wantHidden = s.Dock.TaskbarMode != TaskbarMode.Untouched;
+        if (TaskbarController.IsHidden != wantHidden)
             TaskbarController.Apply(s.Dock.TaskbarMode);
         _window?.ApplyLayout(s.Dock);
-        if (workAreaChanges) DesktopIcons.RestoreSoon();
+
     }
 
     public void Recreate()
     {
         if (_window is null) return;
-        DesktopIcons.Snapshot(); // eski pencerenin ayırdığı alan kalkıp yenisi gelecek
         _window.Close();
         _window = new DockWindow(_tracker, _media, _audio, _status, App.Settings.Current.Dock);
         _window.Show();
         if (App.Instance.Guard.IsSuspended) _window.SetSuspended(true);
-        DesktopIcons.RestoreSoon();
     }
 
     public void Reposition() => _window?.Reposition();

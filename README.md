@@ -34,10 +34,11 @@ Dinamik Çentik, Yüzen Dock ve Masaüstü Widget'ları.
 - Tıklama: aç / öne getir / küçült; birden fazla pencere varsa sırayla geçer. Orta tık: yeni pencere. Sağ tık: sabitle, kaldır, kapat.
 - Mini medya: kapak + oynat/duraklat + sonraki (kapağa tıklamak çentiği açar).
 - Tepsi özeti: gizli simgeler (˄), ağ, ses (fare tekerleğiyle ayarlanır), pil; saat/tarih (tıklayınca bildirim merkezi).
-- **Ekranda yer ayırma:** maksimize pencereler Dock'un üstünde biter.
-- **Masaüstü simgeleri korunur:** çalışma alanı değişmeden önce simge konumları kaydedilir ve sonra geri konur;
-  Windows ile açılışta masaüstü tamamen yüklenene kadar hiçbir şeye dokunulmaz.
-- **Windows görev çubuğu:** Dokunma / Otomatik gizle / Tamamen gizle (varsayılan). explorer.exe'ye dokunulmaz; orijinal durum diske kaydedilir ve
+- Başlat, Ara (Win+S), Görev görünümü (Win+Tab), Masaüstünü göster (sağ uç), boş alana sağ tık menüsü.
+- **Windows görev çubuğunun yerini alır:** görev çubuğu penceresi gizlenir, Dock onun şeridine oturur.
+  "Otomatik gizle" kullanılmaz ve ekranda yeni yer ayrılmaz; Windows'un çalışma alanı hiç değişmez —
+  masaüstü simgeleri kıpırdamaz, pencereler aynı yerde biter, fare aşağı inince eski çubuk açılmaz.
+- Windows ile açılışta masaüstü tamamen yüklenene kadar hiçbir şeye dokunulmaz. explorer.exe'ye dokunulmaz; orijinal durum diske kaydedilir ve
   çıkışta, Acil Çıkış'ta, çökme sonrası ilk açılışta veya `GlassShell.exe --restore-taskbar` ile geri gelir.
 
 **Kontrol Merkezi (Ayarlar)** — tepsi simgesine tıklayın veya exe'yi/masaüstü kısayolunu tekrar açın
@@ -49,6 +50,10 @@ Dinamik Çentik, Yüzen Dock ve Masaüstü Widget'ları.
 - **Acil Çıkış** (`Ctrl+Alt+Shift+End`): her şeyi kapatır, Windows'u orijinal hâline döndürür.
 
 ## İndirme / Çalıştırma
+
+### Güncelleme
+Yeni sürümün exe'sini açmanız yeterli: çalışan eski kopya otomatik kapanır ve yenisi devralır
+(tepsi simgesinin üzerine gelince sürüm numarası görünür). "Windows ile başlat" kaydı da yeni exe'ye güncellenir.
 
 ### Hazır exe (önerilen)
 Her push'ta GitHub Actions Windows üzerinde derler:

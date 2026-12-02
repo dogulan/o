@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using GlassShell.Core;
+using GlassShell.Interop;
 using GlassShell.Services;
 using GlassShell.UI;
 
@@ -266,6 +267,9 @@ public sealed class NotchWindow : GlassWindow
             return (_centerXPx - pw / 2, _topPx - hide);
         });
         ApplyWindowBounds();
+        Native.GetWindowRect(Handle, out var r);
+        Log.Info($"Çentik yerleşti: mod={(Layered ? "Ultra Performans (layered)" : "bulanık (pencere = çentik boyutu)")}, " +
+                 $"pencere={r.Width}x{r.Height} px @ {r.Left},{r.Top}, DPI ölçeği={DpiScale:0.##}");
     }
 
     /// <summary>Bulanık modda pencereyi görünen çentik boyutuna getirir (animasyonun her karesinde).</summary>
