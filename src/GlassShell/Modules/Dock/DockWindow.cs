@@ -68,6 +68,7 @@ public sealed class DockWindow : GlassWindow
     private readonly List<Button> _sizedButtons = new();
 
     private bool _suspended;
+    private string _lastPlacement = "";
     /// <summary>O an kullanılan gerçek yükseklik (DIP). Görev çubuğu şeridine sığmak için ayardan küçük olabilir.</summary>
     private double _h;
 
@@ -174,6 +175,7 @@ public sealed class DockWindow : GlassWindow
         _media.Changed += OnMediaChanged;
         _status.Changed += UpdateTray;
         SizeChanged += (_, _) => Reposition();
+        LocationChanged += (_, _) => { if (!IsSyncingPosition && IsLoaded) Dispatcher.BeginInvoke(DispatcherPriority.Background, Reposition); };
         Loaded += (_, _) =>
         {
             // Her adım ayrı korunur: bir alt sistemin hatası Dock'un yerleşmesini engellemesin.
@@ -300,8 +302,14 @@ public sealed class DockWindow : GlassWindow
             return (tx, ty);
         });
         Native.GetWindowRect(Handle, out var r);
-        if (r.Left != tx || r.Top != ty)
-            Log.Info($"Dock yerleşimi beklenenden farklı: hedef {tx},{ty}, gerçek {r.Left},{r.Top} {r.Width}x{r.Height}");
+        string placed = $"{r.Left},{r.Top} {r.Width}x{r.Height}";
+        if (placed != _lastPlacement)
+        {
+            _lastPlacement = placed;
+            Log.Info(r.Left == tx && r.Top == ty
+                ? $"Dock yerleşti: {placed}"
+                : $"Dock yerleşimi beklenenden farklı: hedef {tx},{ty}, gerçek {placed}");
+        }
         _trayFlyout?.Close();
     }
 

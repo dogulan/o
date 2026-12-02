@@ -48,8 +48,11 @@ public sealed class DockModule : IModule
 
         _status.Start();
         _tracker.SetPaused(false);
-        TaskbarController.Apply(s.TaskbarMode);
+        // Önce tepsi: başlarken Explorer'a "TaskbarCreated" yayınlıyor ve Explorer görev çubuğunu
+        // yeniden gösterebiliyor. Görev çubuğunu ondan SONRA gizle (testte 1-2 sn görünüyordu).
         _trayIcons.Start(); // tepsi simgeleri artık bize gelir (Windows görev çubuğu gerekmez)
+        TaskbarController.Apply(s.TaskbarMode);
+        TaskbarController.EnforceSoon();
         _window = new DockWindow(_tracker, _media, _audio, _status, _trayIcons, s);
         _window.Show();
     }

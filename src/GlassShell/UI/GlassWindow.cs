@@ -144,7 +144,29 @@ public class GlassWindow : Window
         var (x, y) = place(mon, r.Width, r.Height);
         if (x != cur.Left || y != cur.Top || r.Left != cur.Left || r.Top != cur.Top)
             Native.SetWindowPos(Handle, Topmost ? Native.HWND_TOPMOST : IntPtr.Zero, x, y, 0, 0, flags | (Topmost ? 0u : noZ));
+
+        // WPF kendi Left/Top değerlerini tutar ve içerik boyutu değişince (SizeToContent) pencereyi
+        // o değerlere geri taşıyabilir: Windows testinde Dock bu yüzden sol üst köşede kalıyordu.
+        // WPF'in değerlerini de aynı konuma eşitle (DIP = piksel / ölçek).
+        double s = DpiScale;
+        if (s > 0)
+        {
+            _syncingPosition = true;
+            try
+            {
+                Left = x / s;
+                Top = y / s;
+            }
+            finally
+            {
+                _syncingPosition = false;
+            }
+        }
     }
+
+    private bool _syncingPosition;
+    /// <summary>Konum WPF'e eşitlenirken tetiklenen olayları alt sınıflar yok sayabilir.</summary>
+    protected bool IsSyncingPosition => _syncingPosition;
 
     private static IntPtr MonitorHandle(MonitorInfo mon)
     {

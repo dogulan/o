@@ -56,7 +56,7 @@ public static class W {
 "@
 
 $report = New-Object System.Collections.Generic.List[string]
-function R($msg) { $report.Add($msg); Write-Host $msg }
+function Rep($msg) { $report.Add([string]$msg); Write-Host $msg }  # Not: "R" PowerShell'de Invoke-History kısaltması!
 function Shot($name) {
   try {
     $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
@@ -64,7 +64,7 @@ function Shot($name) {
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
     $bmp.Save((Join-Path $Out "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-  } catch { R "shot $name HATA: $_" }
+  } catch { Rep "shot $name HATA: $_" }
 }
 function FindUia($name) {
   $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $name)
@@ -72,10 +72,10 @@ function FindUia($name) {
 }
 function ClickUia($name, [bool]$right = $false) {
   $e = FindUia $name
-  if ($e -eq $null) { R "UIA: '$name' bulunamadı"; return $false }
+  if ($e -eq $null) { Rep "UIA: '$name' bulunamadı"; return $false }
   $r = $e.Current.BoundingRectangle
   [W]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2), $right)
-  R "UIA: '$name' tıklandı ($([int]$r.X),$([int]$r.Y) $([int]$r.Width)x$([int]$r.Height), sağ=$right)"
+  Rep "UIA: '$name' tıklandı ($([int]$r.X),$([int]$r.Y) $([int]$r.Width)x$([int]$r.Height), sağ=$right)"
   return $true
 }
 
@@ -83,7 +83,7 @@ function ClickUia($name, [bool]$right = $false) {
 (New-Object -ComObject Shell.Application).MinimizeAll()
 Start-Sleep -Seconds 1
 $wa0 = [W]::WorkArea()
-R "OS: $([Environment]::OSVersion.VersionString); ekran $([System.Windows.Forms.SystemInformation]::VirtualScreen.Size); çalışma alanı ÖNCE $wa0; görev çubuğu görünür=$([W]::ExplorerTaskbarVisible(0))"
+Rep "OS: $([Environment]::OSVersion.VersionString); ekran $([System.Windows.Forms.SystemInformation]::VirtualScreen.Size); çalışma alanı ÖNCE $wa0; görev çubuğu görünür=$([W]::ExplorerTaskbarVisible(0))"
 
 # Tepsi simgesi olan bir test uygulaması (GlassShell'den ÖNCE açılır: TaskbarCreated ile bize taşınmalı)
 $trayApp = @'
@@ -101,21 +101,30 @@ $trayProc = Start-Process powershell -ArgumentList "-NoProfile", "-Command", $tr
 Start-Sleep -Seconds 3
 
 $p = Start-Process -FilePath $Exe -PassThru
-Start-Sleep -Seconds 12
+# Hazır olana kadar bekle (log'da Dock başladı + 4 sn); runner yavaş olabilir
+$log = Join-Path $env:APPDATA "GlassShell\log.txt"
+$sw = [Diagnostics.Stopwatch]::StartNew()
+while ($sw.Elapsed.TotalSeconds -lt 60) {
+  if ((Test-Path $log) -and ((Get-Content $log -Encoding UTF8 -Raw) -match "Modül başlatıldı: Yüzen Dock")) { break }
+  Start-Sleep -Milliseconds 500
+}
+Rep "hazır olma süresi: $([int]$sw.Elapsed.TotalSeconds) sn"
+Start-Sleep -Seconds 4
 $gp = [uint32]$p.Id
-R "BAŞLANGIÇ: çalışıyor=$(-not $p.HasExited); Explorer görev çubuğu görünür=$([W]::ExplorerTaskbarVisible($gp)); çalışma alanı $([W]::WorkArea()) (değişmemeli: $wa0)"
-R "pencereler: $([W]::Windows($gp))"
+Rep "BAŞLANGIÇ: çalışıyor=$(-not $p.HasExited); Explorer görev çubuğu görünür=$([W]::ExplorerTaskbarVisible($gp)); çalışma alanı $([W]::WorkArea()) (değişmemeli: $wa0)"
+Rep "pencereler: $([W]::Windows($gp))"
 Shot "1-baslangic"
 
 # Ayarlar penceresini kapat
 Get-Process -Id $p.Id | ForEach-Object { $_.CloseMainWindow() | Out-Null }
-Start-Sleep -Seconds 1
+Start-Sleep -Seconds 2
+Rep "ayarlar kapatıldıktan sonra: $([W]::Windows($gp))"
 $scr = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 
 # Çentik: fare üstüne
 [W]::SetCursorPos([int]($scr.Width / 2), 3) | Out-Null
 Start-Sleep -Seconds 2
-R "çentik açıkken: $([W]::Windows($gp))"
+Rep "çentik açıkken: $([W]::Windows($gp))"
 Shot "2-centik-acik"
 [W]::SetCursorPos([int]($scr.Width / 2), [int]($scr.Height / 2)) | Out-Null
 Start-Sleep -Seconds 1
@@ -123,21 +132,21 @@ Start-Sleep -Seconds 1
 # Dock + bir uygulama
 Start-Process notepad.exe | Out-Null
 Start-Sleep -Seconds 3
-R "notepad sonrası: $([W]::Windows($gp))"
+Rep "notepad sonrası: $([W]::Windows($gp))"
 Shot "3-dock"
 
 # Tepsi paneli: ˄ okuna gerçek tıklama
 if (ClickUia "Gizli simgeler") {
   Start-Sleep -Seconds 2
-  R "tepsi paneli: $([W]::Windows($gp))"
+  Rep "tepsi paneli: $([W]::Windows($gp))"
   $icon = FindUia "GlassShell Test Simgesi"
-  R "test simgesi panelde=$($icon -ne $null)"
+  Rep "test simgesi panelde=$($icon -ne $null)"
   Shot "4-tepsi-paneli"
   if ($icon -ne $null) {
     [void](ClickUia "GlassShell Test Simgesi" $true)
     Start-Sleep -Seconds 2
     $menu = FindUia "Test menüsü öğesi"
-    R "sağ tık menüsü açıldı=$($menu -ne $null)"
+    Rep "sağ tık menüsü açıldı=$($menu -ne $null)"
     Shot "5-tepsi-menu"
     [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
   }
@@ -153,19 +162,18 @@ $t = New-Object System.Windows.Forms.Timer; $t.Interval = 6000; $t.Add_Tick({ $f
 '@
 $fs = Start-Process powershell -ArgumentList "-NoProfile", "-Command", $fsApp -PassThru
 Start-Sleep -Seconds 4
-R "TAM EKRAN sırasında GlassShell görünür pencereleri: '$([W]::Windows($gp))' (boş olmalı)"
+Rep "TAM EKRAN sırasında GlassShell görünür pencereleri: '$([W]::Windows($gp))' (boş olmalı)"
 $fs.WaitForExit(10000) | Out-Null
 Start-Sleep -Seconds 3
-R "tam ekran bitince: $([W]::Windows($gp))"
+Rep "tam ekran bitince: $([W]::Windows($gp))"
 
 # Düzgün kapanış
-try { [System.Threading.EventWaitHandle]::OpenExisting("Local\GlassShell.Quit").Set() | Out-Null } catch { R "Quit olayı yok: $_" }
+try { [System.Threading.EventWaitHandle]::OpenExisting("Local\GlassShell.Quit").Set() | Out-Null } catch { Rep "Quit olayı yok: $_" }
 Start-Sleep -Seconds 5
-R "KAPANIŞ: süreç bitti=$($p.HasExited); Explorer görev çubuğu görünür=$([W]::ExplorerTaskbarVisible(0)); çalışma alanı $([W]::WorkArea()) (ÖNCE $wa0)"
+Rep "KAPANIŞ: süreç bitti=$($p.HasExited); Explorer görev çubuğu görünür=$([W]::ExplorerTaskbarVisible(0)); çalışma alanı $([W]::WorkArea()) (ÖNCE $wa0)"
 Shot "6-kapanis"
 Stop-Process -Id $trayProc.Id -ErrorAction SilentlyContinue
 
 $report | Set-Content -Path (Join-Path $Out "rapor.txt") -Encoding UTF8
-$log = Join-Path $env:APPDATA "GlassShell\log.txt"
 if (Test-Path $log) { Copy-Item $log (Join-Path $Out "log.txt") }
 Write-Host "::notice title=rapor::$((($report | Select-Object -First 12) -join ' || ') -replace '%', '%25')"

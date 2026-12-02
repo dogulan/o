@@ -98,7 +98,11 @@ public static class TaskbarController
     {
         if (_mode != TaskbarMode.Hidden) return;
         IntPtr tray = ExplorerTray();
-        if (tray != IntPtr.Zero && Native.IsWindowVisible(tray)) SetTraysVisible(false);
+        if (tray != IntPtr.Zero && Native.IsWindowVisible(tray))
+        {
+            Log.Info("Explorer görev çubuğunu yeniden göstermiş; tekrar gizleniyor");
+            SetTraysVisible(false);
+        }
     }
 
     /// <summary>Dock'un görev çubuğunun şeridine oturması gerekiyor mu?</summary>
@@ -113,6 +117,17 @@ public static class TaskbarController
         while (defView == IntPtr.Zero && (w = ShellNative.FindWindowEx(IntPtr.Zero, w, "WorkerW", null)) != IntPtr.Zero)
             defView = ShellNative.FindWindowEx(w, IntPtr.Zero, "SHELLDLL_DefView", null);
         return defView != IntPtr.Zero;
+    }
+
+    /// <summary>Explorer'ın gecikmeli tepkilerine karşı 0,5 / 1,5 / 4 sn sonra tekrar kontrol et.</summary>
+    public static void EnforceSoon()
+    {
+        foreach (int ms in new[] { 500, 1500, 4000 })
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+            t.Tick += (_, _) => { t.Stop(); Enforce(); };
+            t.Start();
+        }
     }
 
     /// <summary>Explorer yeniden başladığında (TaskbarCreated) ayarı yeniden uygula.</summary>
