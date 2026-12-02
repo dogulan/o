@@ -1,0 +1,21 @@
+name: Windows duman testi
+
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Yayınla
+        run: dotnet publish src/GlassShell/GlassShell.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o out/GlassShell
+      - name: Uygulamayı çalıştır ve ölç
+        shell: pwsh
+        run: ./tools/smoke-test.ps1 -Exe out/GlassShell/GlassShell.exe
