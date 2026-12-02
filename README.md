@@ -33,7 +33,9 @@ Dinamik Çentik, Yüzen Dock ve Masaüstü Widget'ları.
 - Üzerine gelince hafif büyüme, altta açık uygulama çizgisi (öndeki uygulama vurgu renginde, dikkat isteyen turuncu).
 - Tıklama: aç / öne getir / küçült; birden fazla pencere varsa sırayla geçer. Orta tık: yeni pencere. Sağ tık: sabitle, kaldır, kapat.
 - Mini medya: kapak + oynat/duraklat + sonraki (kapağa tıklamak çentiği açar).
-- Tepsi özeti: gizli simgeler (˄), ağ, ses (fare tekerleğiyle ayarlanır), pil; saat/tarih (tıklayınca bildirim merkezi).
+- **Kendi sistem tepsimiz:** ˄ okuna basınca uygulamaların tepsi simgeleri (Discord, Steam, NVIDIA...) Dock'un cam panelinde açılır;
+  sol/sağ tık uygulamaya iletilir. Windows görev çubuğu hiç gösterilmez. (Tepsi barındırma: [ManagedShell](https://github.com/cairoshell/ManagedShell), Apache-2.0 — RetroBar'ın kullandığı kütüphane.)
+- Ağ, ses (fare tekerleğiyle ayarlanır), pil; saat/tarih (tıklayınca bildirim merkezi).
 - Başlat, Ara (Win+S), Görev görünümü (Win+Tab), Masaüstünü göster (sağ uç), boş alana sağ tık menüsü.
 - **Windows görev çubuğunun yerini alır:** görev çubuğu penceresi gizlenir, Dock onun şeridine oturur.
   "Otomatik gizle" kullanılmaz ve ekranda yeni yer ayrılmaz; Windows'un çalışma alanı hiç değişmez —
@@ -69,6 +71,15 @@ Her push'ta GitHub Actions Windows üzerinde derler:
 dotnet run --project src/GlassShell -c Release
 # veya tek exe:
 dotnet publish src/GlassShell -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
+```
+
+## Otomatik Windows testi
+Her push'ta `.github/workflows/smoke.yml`, GitHub'ın Windows sunucusunda uygulamayı gerçekten çalıştırır
+(`tools/smoke-test.ps1`): gerçek fare tıklamalarıyla çentik, Dock, tepsi paneli ve sağ tık menüsü, tam ekran
+oyun modu, boşta CPU/RAM ve kapanışta görev çubuğunun geri gelmesi denetlenir. Ekran görüntüleri, rapor ve log
+dal olmayan `refs/ci-results/smoke` referansına yazılır:
+```bash
+git fetch origin +refs/ci-results/smoke:refs/remotes/ci/smoke && git archive refs/remotes/ci/smoke | tar -x -C sonuçlar/
 ```
 
 ## Proje yapısı

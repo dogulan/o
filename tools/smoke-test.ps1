@@ -123,6 +123,16 @@ Start-Sleep -Seconds 2
 Rep "ayarlar kapatıldıktan sonra: $([W]::Windows($gp))"
 $scr = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 
+# Boşta kaynak tüketimi (ayarlar kapalı, fare uzakta): 10 sn CPU ve bellek
+Start-Sleep -Seconds 5
+$proc = Get-Process -Id $p.Id
+$cpu0 = $proc.TotalProcessorTime; $t0 = Get-Date
+Start-Sleep -Seconds 10
+$proc.Refresh()
+$cpuPct = ($proc.TotalProcessorTime - $cpu0).TotalMilliseconds / ((Get-Date) - $t0).TotalMilliseconds / [Environment]::ProcessorCount * 100
+$pws = (Get-Counter "\Process($($proc.ProcessName))\Working Set - Private" -ErrorAction SilentlyContinue).CounterSamples | Select-Object -First 1
+Rep ("BOŞTA (10 sn): CPU %{0:N3}; özel çalışma kümesi (Görev Yöneticisi) {1:N1} MB; çalışma kümesi {2:N1} MB; thread {3}" -f $cpuPct, ($pws.CookedValue / 1MB), ($proc.WorkingSet64 / 1MB), $proc.Threads.Count)
+
 # Çentik: fare üstüne
 [W]::SetCursorPos([int]($scr.Width / 2), 3) | Out-Null
 Start-Sleep -Seconds 2
