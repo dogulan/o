@@ -44,6 +44,7 @@ public sealed class SettingsService
             {
                 var json = File.ReadAllText(FilePath);
                 Current = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+                Migrate(Current);
             }
             else
             {
@@ -56,6 +57,21 @@ public sealed class SettingsService
         {
             Log.Error("Ayarlar okunamadı, varsayılanlar kullanılıyor", ex);
             Current = new AppSettings();
+        }
+    }
+
+    /// <summary>Eski sürümlerin ayar dosyalarını güncelle.</summary>
+    private void Migrate(AppSettings s)
+    {
+        if (s.Version < 2)
+        {
+            // v0.1'de Dock henüz yoktu ve "kapalı" kaydedilmişti; yeni varsayılanlarla aç.
+            s.Dock = new DockSettings();
+        }
+        if (s.Version != AppSettings.CurrentVersion)
+        {
+            s.Version = AppSettings.CurrentVersion;
+            SaveNow();
         }
     }
 

@@ -125,6 +125,13 @@ public static class Ui
         return b;
     }
 
+    /// <summary>Dosya, klasör, exe veya "ms-settings:" gibi bir URI'yi Windows kabuğuyla açar.</summary>
+    public static void Launch(string target)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Exception ex) { Log.Error($"Açılamadı: {target}", ex); }
+    }
+
     public static string FormatTime(TimeSpan t)
         => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
 

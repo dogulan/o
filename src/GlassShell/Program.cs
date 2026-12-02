@@ -11,6 +11,14 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Kurtarma: "GlassShell.exe --restore-taskbar" Windows görev çubuğunu her durumda geri getirir.
+        if (Array.Exists(args, a => a.Equals("--restore-taskbar", StringComparison.OrdinalIgnoreCase)))
+        {
+            Core.TaskbarController.Restore();
+            Interop.ShellNative.ShowWindow(Interop.ShellNative.FindWindow("Shell_TrayWnd", null), Interop.ShellNative.SW_SHOWNA);
+            return 0;
+        }
+
         // Tek kopya: GlassShell zaten çalışıyorsa, ona "ayarları aç" sinyali gönder ve çık.
         // Böylece masaüstündeki kısayola tıklamak her zaman ayarlar penceresini açar.
         using var mutex = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);

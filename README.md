@@ -12,7 +12,7 @@ Dinamik Çentik, Yüzen Dock ve Masaüstü Widget'ları.
 | Faz | İçerik | Durum |
 |---|---|---|
 | 1 | Mimari, tam ekran (oyun modu) algılayıcı, **Dinamik Çentik** + SMTC medya oynatıcı, tepsi simgesi ve Ayarlar penceresi | ✅ |
-| 2 | Yüzen hap Dock, sistem tepsisi özeti, Windows görev çubuğunu otomatik gizleme | ⏳ |
+| 2 | Yüzen hap Dock, sistem tepsisi özeti, Windows görev çubuğunu otomatik gizleme | ✅ |
 | 3 | Masaüstü cam widget'ları (CPU/GPU/sıcaklık/RAM/ağ, takvim, hızlı başlatıcı) | ⏳ |
 | 4 | Çoklu monitör profilleri, CPU/RAM optimizasyonu | ⏳ |
 
@@ -25,6 +25,18 @@ Dinamik Çentik, Yüzen Dock ve Masaüstü Widget'ları.
 - **Araçlar ve Pano:** ekran alıntısı, hesap makinesi, dosyalar, görev yöneticisi + son kopyalanan 12 metin (yalnızca bellekte tutulur).
 - **Ses çıkışı:** hoparlör / kulaklık arasında tek tıkla geçiş, ana ses düzeyi, sessize alma.
 - Yeni şarkı başlayınca çentik birkaç saniyeliğine genişleyip şarkı adını gösterir (kapatılabilir).
+
+## Faz 2'de neler var?
+
+**Yüzen Dock** (ekranın alt ortası, hap şeklinde cam)
+- Başlat (Windows menüsü), Dosya Gezgini, Windows görev çubuğundan otomatik içe aktarılan sabitlenmiş uygulamalar ve açık uygulamalar.
+- Üzerine gelince hafif büyüme, altta açık uygulama çizgisi (öndeki uygulama vurgu renginde, dikkat isteyen turuncu).
+- Tıklama: aç / öne getir / küçült; birden fazla pencere varsa sırayla geçer. Orta tık: yeni pencere. Sağ tık: sabitle, kaldır, kapat.
+- Mini medya: kapak + oynat/duraklat + sonraki (kapağa tıklamak çentiği açar).
+- Tepsi özeti: gizli simgeler (˄), ağ, ses (fare tekerleğiyle ayarlanır), pil; saat/tarih (tıklayınca bildirim merkezi).
+- **Ekranda yer ayırma:** maksimize pencereler Dock'un üstünde biter.
+- **Windows görev çubuğu:** Dokunma / Otomatik gizle / Tamamen gizle. explorer.exe'ye dokunulmaz; orijinal durum diske kaydedilir ve
+  çıkışta, Acil Çıkış'ta, çökme sonrası ilk açılışta veya `GlassShell.exe --restore-taskbar` ile geri gelir.
 
 **Kontrol Merkezi (Ayarlar)** — tepsi simgesine tıklayın veya exe'yi/masaüstü kısayolunu tekrar açın
 - Modülleri aç/kapat, Windows ile başlat, oyun modu.
@@ -40,7 +52,7 @@ Dinamik Çentik, Yüzen Dock ve Masaüstü Widget'ları.
 Her push'ta GitHub Actions Windows üzerinde derler:
 **Actions → "Derle (Windows)" → son çalıştırma → Artifacts**
 - `GlassShell-win-x64` — küçük exe, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) gerekir.
-- `GlassShell-win-x64-portable` — kurulum gerektirmez (.NET içinde).
+- `GlassShell-win-x64-portable` — kurulum gerektirmez (.NET içinde). Bir klasördür; tüm dosyaları birlikte tutun ve `GlassShell.exe`'yi açın.
 
 `v0.1.0` gibi bir etiket (tag) push'larsanız bu dosyalar otomatik olarak bir GitHub Release'e de eklenir.
 
@@ -73,6 +85,9 @@ src/GlassShell/
     TrayHost.cs           Tepsi simgesi, global kısayollar, pano dinleyici
     SettingsWindow.cs     Kontrol Merkezi
   Modules/Notch/          Dinamik Çentik (pencere + Müzik/Araçlar/Ses panelleri)
+  Modules/Dock/           Yüzen Dock (pencere, uygulama simgeleri, AppBar)
+  Services/WindowTracker  Açık pencereleri izler (shell hook, yoklama yok)
+  Core/TaskbarController  Windows görev çubuğu modları + güvenli geri alma
 ```
 
 ### Yeni bir tema eklemek
@@ -95,6 +110,8 @@ Oyun modu, ayar değişiklikleri ve kapatma otomatik olarak yönetilir.
 - Albüm kapakları küçültülerek çözülür (192 px).
 
 ## Sorun giderme
+- **Windows görev çubuğu geri gelmediyse:** `Ctrl+Alt+Shift+End` (Acil Çıkış) veya Çalıştır'a (`Win+R`) `"<exe yolu>" --restore-taskbar` yazın.
+  Son çare: Windows Ayarlar → Kişiselleştirme → Görev çubuğu → "Görev çubuğunu otomatik olarak gizle" kapatın.
 - Log dosyası: `%AppData%\GlassShell\log.txt` (Ayarlar → Hakkında → Log dosyasını aç).
 - Bulanıklık görünmüyorsa: Windows Ayarlar → Kişiselleştirme → Renkler → **Saydamlık efektleri** açık olmalı.
   Ya da Ayarlar → Görünüm → **Ultra Performans** modunu seçin.

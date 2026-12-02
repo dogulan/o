@@ -27,6 +27,8 @@ public sealed class TrayHost : IDisposable
 
     private readonly HwndSource _source;
     private readonly uint _taskbarCreatedMsg;
+    private readonly uint _shellHookMsg;
+    private const int WM_POWERBROADCAST = 0x0218;
     private readonly Dictionary<int, Action> _hotkeys = new();
     private IntPtr _icon;
     private bool _iconShared;
@@ -36,6 +38,11 @@ public sealed class TrayHost : IDisposable
     public event Action? LeftClick;
     public event Action? ClipboardChanged;
     public event Action? DisplayChanged;
+    /// <summary>Pencere açıldı/kapandı/öne geldi (Windows shell hook). (kod, pencere)</summary>
+    public event Action<int, IntPtr>? ShellHook;
+    public event Action? PowerChanged;
+    /// <summary>Explorer yeniden başladı (görev çubuğu yeniden oluşturuldu).</summary>
+    public event Action? TaskbarCreated;
 
     /// <summary>Sağ tık menüsü her açılışta yeniden oluşturulur (işaretler güncel olsun diye).</summary>
     public Func<IReadOnlyList<TrayMenuItem>>? MenuFactory { get; set; }
@@ -55,6 +62,8 @@ public sealed class TrayHost : IDisposable
         _source.AddHook(WndProc);
         _taskbarCreatedMsg = Native.RegisterWindowMessage("TaskbarCreated");
         Native.AddClipboardFormatListener(_source.Handle);
+        _shellHookMsg = Native.RegisterWindowMessage("SHELLHOOK");
+        Interop.ShellNative.RegisterShellHookWindow(_source.Handle);
     }
 
     public IntPtr Handle => _source.Handle;
@@ -113,7 +122,13 @@ public sealed class TrayHost : IDisposable
     private void ShowMenu()
     {
         var items = MenuFactory?.Invoke();
-        if (items is null || items.Count == 0) return;
+        if (items is not null) ShowMenu(items);
+    }
+
+    /// <summary>İmleç konumunda yerel (Windows) bir açılır menü gösterir. Dock'un sağ tık menüsü de bunu kullanır.</summary>
+    public void ShowMenu(IReadOnlyList<TrayMenuItem> items)
+    {
+        if (items.Count == 0) return;
 
         IntPtr menu = Native.CreatePopupMenu();
         try
@@ -195,17 +210,26 @@ public sealed class TrayHost : IDisposable
                 DisplayChanged?.Invoke();
                 break;
 
+            case WM_POWERBROADCAST:
+                PowerChanged?.Invoke();
+                break;
+
             case WM_SETTINGCHANGE:
                 // Görev çubuğu boyutu / çalışma alanı değişmiş olabilir
                 if (wParam.ToInt32() == 0x002F /*SPI_SETWORKAREA*/) DisplayChanged?.Invoke();
                 break;
 
             default:
-                if (msg == (int)_taskbarCreatedMsg)
+                if (msg == (int)_shellHookMsg && _shellHookMsg != 0)
+                {
+                    ShellHook?.Invoke(wParam.ToInt32() & 0xFFFF, lParam);
+                }
+                else if (msg == (int)_taskbarCreatedMsg)
                 {
                     // Explorer yeniden başladı: simgeyi tekrar ekle
                     _iconAdded = false;
                     ShowIcon(_tooltip);
+                    TaskbarCreated?.Invoke();
                 }
                 break;
         }
@@ -216,6 +240,7 @@ public sealed class TrayHost : IDisposable
     {
         UnregisterAllHotkeys();
         Native.RemoveClipboardFormatListener(_source.Handle);
+        Interop.ShellNative.DeregisterShellHookWindow(_source.Handle);
         if (_iconAdded)
         {
             var data = NewData();

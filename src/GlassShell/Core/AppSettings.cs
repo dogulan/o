@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace GlassShell.Core;
@@ -13,10 +14,22 @@ public enum BackdropMode
     Solid,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum TaskbarMode
+{
+    /// <summary>Windows görev çubuğuna dokunma.</summary>
+    Untouched,
+    /// <summary>Otomatik gizle: fare ekranın en altına gidince görünür.</summary>
+    AutoHide,
+    /// <summary>Tamamen gizle (Dock'un "gizli simgeler" oku gerektiğinde kısa süre gösterir).</summary>
+    Hidden,
+}
+
 /// <summary>%AppData%\GlassShell\settings.json içine kaydedilen tüm ayarlar.</summary>
 public sealed class AppSettings
 {
-    public int Version { get; set; } = 1;
+    public const int CurrentVersion = 2;
+    public int Version { get; set; } = CurrentVersion;
     public GeneralSettings General { get; set; } = new();
     public ThemeSettings Theme { get; set; } = new();
     public NotchSettings Notch { get; set; } = new();
@@ -62,11 +75,28 @@ public sealed class NotchSettings
     public string Hotkey { get; set; } = "Ctrl+Alt+N";
 }
 
-// Faz 2 ve 3'te doldurulacak.
 public sealed class DockSettings
 {
-    public bool Enabled { get; set; }
+    public bool Enabled { get; set; } = true;
+    public int MonitorIndex { get; set; } = 0;
+    /// <summary>Hap yüksekliği (px, %100 ölçekte).</summary>
+    public double Height { get; set; } = 56;
+    public double IconSize { get; set; } = 32;
+    /// <summary>Ekranın altından boşluk.</summary>
+    public double BottomMargin { get; set; } = 10;
+    /// <summary>Maksimize pencereler Dock'un üstünde dursun (ekranda yer ayır).</summary>
+    public bool ReserveSpace { get; set; } = true;
+    /// <summary>Üzerine gelince simge büyüsün.</summary>
+    public bool Magnify { get; set; } = true;
+    public bool ShowMedia { get; set; } = true;
+    public bool ShowTray { get; set; } = true;
+    public bool ShowClock { get; set; } = true;
+    public TaskbarMode TaskbarMode { get; set; } = TaskbarMode.AutoHide;
+    /// <summary>Sabitlenmiş uygulamalar (.lnk veya .exe yolları). null = ilk açılışta Windows görev çubuğundan içe aktar.</summary>
+    public List<string>? Pinned { get; set; }
 }
+
+// Faz 3'te doldurulacak.
 
 public sealed class WidgetSettings
 {

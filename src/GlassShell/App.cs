@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using GlassShell.Core;
+using GlassShell.Modules.FloatingDock;
 using GlassShell.Modules.Notch;
 using GlassShell.Services;
 using GlassShell.UI;
@@ -30,9 +31,11 @@ public sealed class App : Application
     public AudioService Audio { get; } = new();
     public ClipboardHistory ClipboardHistory { get; } = new();
     public TrayHost Tray { get; private set; } = null!;
+    public SystemStatus Status { get; private set; } = null!;
 
     private readonly List<IModule> _modules = new();
     private NotchModule _notch = null!;
+    private DockModule _dock = null!;
     private SettingsWindow? _settingsWindow;
     private string _hotkeySignature = "";
     private string _themeSignature = "";
@@ -69,7 +72,11 @@ public sealed class App : Application
         if (Autostart.IsEnabled() != Settings.Current.General.AutoStart)
             Autostart.Set(Settings.Current.General.AutoStart);
 
+        // Önceki oturum çöktüyse ve Dock artık kapalıysa görev çubuğunu geri getir
+        if (!Settings.Current.Dock.Enabled) TaskbarController.Restore();
+
         // ---------------- servisler
+        Status = new SystemStatus(Dispatcher);
         Media = new MediaService(Dispatcher);
         _ = Media.InitializeAsync();
 
@@ -79,14 +86,20 @@ public sealed class App : Application
         Tray.ClipboardChanged += ClipboardHistory.OnClipboardUpdate;
         Tray.DisplayChanged += OnDisplayChanged;
         Tray.MenuFactory = BuildTrayMenu;
+        Tray.PowerChanged += Status.OnPowerChanged;
 
-        // ---------------- modüller (Faz 2-3'te Dock ve Widget'lar buraya eklenecek)
+        // ---------------- modüller (Faz 3'te Widget'lar buraya eklenecek)
         _notch = new NotchModule(Media, Audio, ClipboardHistory);
+        _dock = new DockModule(Media, Audio, Status);
+        Tray.ShellHook += _dock.OnShellHook;
+        Tray.TaskbarCreated += _dock.OnExplorerRestarted;
         _modules.Add(_notch);
+        _modules.Add(_dock);
         ApplyModules();
 
         // ---------------- oyun modu
         Guard.SuspendChanged += OnSuspendChanged;
+        Guard.Polled += TaskbarController.Enforce;
         Guard.Start(Settings.Current.General);
 
         RegisterHotkeys();
@@ -176,6 +189,8 @@ public sealed class App : Application
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             _notch.Reposition();
+            _dock.Reposition();
+            TaskbarController.Reapply();
             Guard.Check();
         });
     }
@@ -202,6 +217,10 @@ public sealed class App : Application
             new TrayMenuItem("Ayarlar…", ShowSettings),
             TrayMenuItem.Separator,
             new TrayMenuItem("Dinamik Çentik", () => Settings.Update(x => x.Notch.Enabled = !x.Notch.Enabled), s.Notch.Enabled),
+            new TrayMenuItem("Yüzen Dock", () => Settings.Update(x => x.Dock.Enabled = !x.Dock.Enabled), s.Dock.Enabled),
+            new TrayMenuItem("Windows görev çubuğunu göster", () => Settings.Update(x =>
+                x.Dock.TaskbarMode = x.Dock.TaskbarMode == TaskbarMode.Untouched ? TaskbarMode.AutoHide : TaskbarMode.Untouched),
+                s.Dock.TaskbarMode == TaskbarMode.Untouched || !s.Dock.Enabled, s.Dock.Enabled),
             new TrayMenuItem("Otomatik oyun modu", () => Settings.Update(x => x.General.GameModeEnabled = !x.General.GameModeEnabled), s.General.GameModeEnabled),
             new TrayMenuItem("Tümünü duraklat", () => Guard.ManualPause = !Guard.ManualPause, Guard.ManualPause),
             TrayMenuItem.Separator,
@@ -211,6 +230,8 @@ public sealed class App : Application
     }
 
     // ==================================================================== pencereler
+    public void ToggleNotch() => _notch.Toggle();
+
     public void ShowSettings()
     {
         if (_exiting) return;
@@ -233,12 +254,13 @@ public sealed class App : Application
 
     // ==================================================================== çıkış
     /// <summary>
-    /// Acil Çıkış: tüm modülleri kapatır, Windows'a yapılan her değişikliği geri alır ve çıkar.
-    /// (Faz 2'de: Windows görev çubuğunu tekrar görünür yapma burada olacak.)
+    /// Acil Çıkış: tüm modülleri kapatır, Windows'a yapılan her değişikliği (görev çubuğu dahil)
+    /// geri alır ve çıkar.
     /// </summary>
     public void EmergencyExit()
     {
         Log.Info("Acil çıkış istendi");
+        TaskbarController.Restore();
         ExitApp();
     }
 
@@ -262,6 +284,7 @@ public sealed class App : Application
         }
         finally
         {
+            TaskbarController.Restore(); // ne olursa olsun görev çubuğu geri gelsin
             Log.Info("GlassShell kapandı");
             Shutdown();
         }

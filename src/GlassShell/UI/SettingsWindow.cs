@@ -154,10 +154,7 @@ public sealed class SettingsWindow : Window
         {
             "look" => LookPage(),
             "notch" => NotchPage(),
-            "dock" => ComingSoon("Yüzen Dock", "Faz 2",
-                "Ekranın altında yüzen, hap şeklinde cam görev çubuğu: Başlat ve Dosya Gezgini kısayolları, " +
-                "sabitlenmiş ve açık uygulamalar, mini medya kontrolü, sistem tepsisi özeti ve saat. " +
-                "Windows görev çubuğu explorer.exe'ye dokunmadan otomatik gizlenecek."),
+            "dock" => DockPage(),
             "widgets" => ComingSoon("Masaüstü Widget'ları", "Faz 3",
                 "Masaüstü katmanına sabitlenen cam kartlar: CPU / GPU / sıcaklık / RAM / ağ hızı monitörü, " +
                 "minimalist takvim ve hızlı başlatıcı. Masaüstü görünmüyorken veri okumayı tamamen durdurur."),
@@ -455,6 +452,74 @@ public sealed class SettingsWindow : Window
         return p;
     }
 
+    // ---------------------------------------------------------------- Dock
+    private UIElement DockPage()
+    {
+        var d = _settings.Current.Dock;
+        var p = Page("Yüzen Dock", "Ekranın altında yüzen hap şeklinde görev çubuğu. Uygulama simgesine sağ tıklayarak Dock'a sabitleyebilir veya kaldırabilirsiniz.");
+
+        p.Children.Add(Card(
+            Row("Dock'u göster", null, Switch(d.Enabled, v => _settings.Update(x => x.Dock.Enabled = v))),
+            Row("Ekranda yer ayır", "Maksimize pencereler Dock'un üstünde biter; Dock hiçbir pencerenin altında kalmaz.",
+                Switch(d.ReserveSpace, v => _settings.Update(x => x.Dock.ReserveSpace = v))),
+            Row("Üzerine gelince büyüt", null, Switch(d.Magnify, v => _settings.Update(x => x.Dock.Magnify = v)))
+        ));
+
+        p.Children.Add(Section("Windows görev çubuğu"));
+        var (tb, tbPanel) = Segmented();
+        foreach (var (mode, label) in new[] { (TaskbarMode.Untouched, "Dokunma"), (TaskbarMode.AutoHide, "Otomatik gizle"), (TaskbarMode.Hidden, "Tamamen gizle") })
+        {
+            var m = mode;
+            var rb = new RadioButton { Content = label, GroupName = "taskbar", Style = Ui.Style("SegButton"), IsChecked = d.TaskbarMode == m };
+            rb.Checked += (_, _) => _settings.Update(x => x.Dock.TaskbarMode = m);
+            tbPanel.Children.Add(rb);
+        }
+        var tbNote = Ui.Text("Explorer'a dokunulmaz ve her şey geri alınabilir: GlassShell kapanınca, Acil Çıkış'ta " +
+                             "(Ctrl+Alt+Shift+End) veya bir çökmeden sonraki ilk açılışta görev çubuğu eski hâline döner. " +
+                             "\"Tamamen gizle\" modunda Dock'taki ˄ oku gizli tepsi simgelerini açar.", 12, null, "Glass.FgDim");
+        tbNote.TextWrapping = TextWrapping.Wrap;
+        p.Children.Add(Card(tb, tbNote));
+
+        p.Children.Add(Section("İçerik"));
+        p.Children.Add(Card(
+            Row("Mini medya kontrolü", "Çalan parçanın kapağı ve oynat/duraklat. Kapağa tıklamak çentiği açar.",
+                Switch(d.ShowMedia, v => _settings.Update(x => x.Dock.ShowMedia = v))),
+            Row("Sistem tepsisi özeti", "Gizli simgeler, ağ, ses (tekerlekle ayarlanır) ve pil.",
+                Switch(d.ShowTray, v => _settings.Update(x => x.Dock.ShowTray = v))),
+            Row("Saat ve tarih", "Tıklayınca bildirim merkezi ve takvim açılır.",
+                Switch(d.ShowClock, v => _settings.Update(x => x.Dock.ShowClock = v)))
+        ));
+
+        p.Children.Add(Section("Hangi ekranda?"));
+        var (monitors, monitorPanel) = Segmented(wrap: true);
+        foreach (var m in Monitors.GetAll())
+        {
+            var idx = m.Index;
+            var rb = new RadioButton { Content = m.ToString(), GroupName = "dockmon", Style = Ui.Style("SegButton"), IsChecked = d.MonitorIndex == idx };
+            rb.Checked += (_, _) => _settings.Update(x => x.Dock.MonitorIndex = idx);
+            monitorPanel.Children.Add(rb);
+        }
+        p.Children.Add(Card(monitors));
+
+        p.Children.Add(Section("Boyut"));
+        p.Children.Add(Card(
+            Row("Yükseklik", null, ValueSlider(44, 72, d.Height, v => $"{v:0} px", v => _settings.Update(x => x.Dock.Height = Math.Round(v)))),
+            Row("Simge boyutu", null, ValueSlider(24, 44, d.IconSize, v => $"{v:0} px", v => _settings.Update(x => x.Dock.IconSize = Math.Round(v)))),
+            Row("Alttan boşluk", null, ValueSlider(0, 30, d.BottomMargin, v => $"{v:0} px", v => _settings.Update(x => x.Dock.BottomMargin = Math.Round(v))))
+        ));
+
+        p.Children.Add(Section("Sabitlenmiş uygulamalar"));
+        var import = Ui.PillButton("Windows görev çubuğundan yeniden içe aktar", () =>
+        {
+            var list = Modules.FloatingDock.DockModule.ImportTaskbarPins();
+            _settings.Update(x => x.Dock.Pinned = list);
+        });
+        var pinNote = Ui.Text($"Şu an {d.Pinned?.Count ?? 0} uygulama sabitli. Dock'taki bir simgeye sağ tıklayarak sabitleyin veya kaldırın.", 12, null, "Glass.FgDim");
+        pinNote.TextWrapping = TextWrapping.Wrap;
+        p.Children.Add(Card(pinNote, import));
+        return p;
+    }
+
     private UIElement ComingSoon(string title, string phase, string description)
     {
         var p = Page(title);
@@ -529,7 +594,7 @@ public sealed class SettingsWindow : Window
             "• Tam ekran algılandığında her şey uyur.\n\n" +
             "Yol haritası:\n" +
             "  Faz 1 ✓  Mimari, oyun modu motoru, Dinamik Çentik + medya oynatıcı\n" +
-            "  Faz 2    Yüzen hap Dock + sistem tepsisi\n" +
+            "  Faz 2 ✓  Yüzen hap Dock + sistem tepsisi + görev çubuğu yönetimi\n" +
             "  Faz 3    Masaüstü cam widget'ları (sistem monitörü, takvim)\n" +
             "  Faz 4    Çoklu monitör profilleri ve optimizasyon", 13, null, "Glass.FgDim");
         d.TextWrapping = TextWrapping.Wrap;

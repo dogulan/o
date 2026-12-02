@@ -35,13 +35,15 @@ public sealed class PerformanceGuard : IDisposable
     public bool IsSuspended => _manualPause || (_enabled && FullscreenDetected);
 
     public event Action<bool>? SuspendChanged;
+    /// <summary>Seyrek kontrol döngüsünün her turunda (varsayılan 2 sn) tetiklenir.</summary>
+    public event Action? Polled;
 
     private bool _lastRaised;
 
     public PerformanceGuard()
     {
         _poll = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(2000) };
-        _poll.Tick += (_, _) => Check();
+        _poll.Tick += (_, _) => { Check(); Polled?.Invoke(); };
         _hookProc = OnForegroundChanged;
     }
 
