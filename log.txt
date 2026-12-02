@@ -1,0 +1,22 @@
+2026-12-02 18:35:13 [INFO] GlassShell 0.4.0 başlıyor: D:\a\o\o\out\GlassShell\GlassShell.exe
+2026-12-02 18:35:14 [INFO] Sistem: Microsoft Windows NT 10.0.26100.0, .NET 8.0.34
+2026-12-02 18:35:16 [INFO] Çentik yerleşti: mod=bulanık (pencere = çentik boyutu), pencere=200x42 px @ 412,-10, DPI ölçeği=1
+2026-12-02 18:35:16 [INFO] Modül başlatıldı: Dinamik Çentik
+2026-12-02 18:35:16 [INFO] Görev çubuğundan 2 sabitlenmiş uygulama içe aktarıldı
+2026-12-02 18:35:17 [INFO] Sistem tepsisi başlatıldı
+2026-12-02 18:35:17 [INFO] Görev çubuğunun orijinal durumu kaydedildi
+2026-12-02 18:35:17 [INFO] Dock yüklendi
+2026-12-02 18:35:17 [INFO] Dock yerleşti: 357,702 310x56
+2026-12-02 18:35:17 [INFO] Varsayılan ses cihazı yok (Element not found. (0x80070490))
+2026-12-02 18:35:17 [INFO] Dock yerleşti: 128,702 534x56
+2026-12-02 18:35:17 [INFO] Dock yerleşti: 245,702 534x56
+2026-12-02 18:35:17 [INFO] Modül başlatıldı: Yüzen Dock
+2026-12-02 18:35:52 [INFO] Dock yerleşti: 221,702 630x56
+2026-12-02 18:35:53 [INFO] Dock yerleşti: 197,702 630x56
+2026-12-02 18:35:53 [INFO] Tam ekran algılandı -> oyun modu (uyku)
+2026-12-02 18:35:59 [INFO] Tam ekran bitti -> uyanılıyor
+2026-12-02 18:35:59 [INFO] Çentik yerleşti: mod=bulanık (pencere = çentik boyutu), pencere=200x42 px @ 412,-10, DPI ölçeği=1
+2026-12-02 18:35:59 [INFO] Dock yerleşti: 221,702 582x56
+2026-12-02 18:36:02 [INFO] Yeni kopya devralıyor; kapanılıyor
+2026-12-02 18:36:03 [INFO] Görev çubuğu orijinal hâline döndürüldü
+2026-12-02 18:36:03 [INFO] GlassShell kapandı

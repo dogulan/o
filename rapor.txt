@@ -1,0 +1,16 @@
+﻿OS: Microsoft Windows NT 10.0.26100.0; ekran {Width=1024, Height=768}; çalışma alanı ÖNCE 0,0 1024x720; görev çubuğu görünür=True
+hazır olma süresi: 6 sn
+BAŞLANGIÇ: çalışıyor=True; Explorer görev çubuğu görünür=False; çalışma alanı 0,0 1024x720 (değişmemeli: 0,0 1024x720)
+pencereler: [GlassShell Dock] 245,702 534x56; [GlassShell Çentik] 412,-10 200x42; [GlassShell — Ayarlar] 72,50 880x620; 
+ayarlar kapatıldıktan sonra: [GlassShell Dock] 245,702 534x56; [GlassShell Çentik] 412,-10 200x42; 
+BOŞTA (10 sn): CPU %0.000; özel çalışma kümesi (Görev Yöneticisi) 2.2 MB; çalışma kümesi 7.2 MB; thread 21
+çentik açıkken: [GlassShell Çentik] 272,-10 480x226; [GlassShell Dock] 245,702 534x56; 
+notepad sonrası: [GlassShell Çentik] 412,-10 200x42; [GlassShell Dock] 245,702 582x56; 
+UIA: 'Gizli simgeler' tıklandı (652,712 30x36, sağ=False)
+tepsi paneli: [GlassShell Tepsi] 579,636 176x56; [GlassShell Çentik] 412,-10 200x42; [GlassShell Dock] 245,702 582x56; 
+test simgesi panelde=True
+UIA: 'GlassShell Test Simgesi' tıklandı (667,644 40x40, sağ=True)
+sağ tık menüsü açıldı=True
+TAM EKRAN sırasında GlassShell görünür pencereleri: '' (boş olmalı)
+tam ekran bitince: [GlassShell Dock] 221,702 582x56; [GlassShell Çentik] 412,-10 200x42; 
+KAPANIŞ: süreç bitti=True; Explorer görev çubuğu görünür=True; çalışma alanı 0,0 1024x720 (ÖNCE 0,0 1024x720)
