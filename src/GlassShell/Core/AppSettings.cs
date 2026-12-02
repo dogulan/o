@@ -28,7 +28,7 @@ public enum TaskbarMode
 /// <summary>%AppData%\GlassShell\settings.json içine kaydedilen tüm ayarlar.</summary>
 public sealed class AppSettings
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
     public int Version { get; set; } = CurrentVersion;
     public GeneralSettings General { get; set; } = new();
     public ThemeSettings Theme { get; set; } = new();
@@ -91,7 +91,7 @@ public sealed class DockSettings
     public bool ShowMedia { get; set; } = true;
     public bool ShowTray { get; set; } = true;
     public bool ShowClock { get; set; } = true;
-    public TaskbarMode TaskbarMode { get; set; } = TaskbarMode.AutoHide;
+    public TaskbarMode TaskbarMode { get; set; } = TaskbarMode.Hidden;
     /// <summary>Sabitlenmiş uygulamalar (.lnk veya .exe yolları). null = ilk açılışta Windows görev çubuğundan içe aktar.</summary>
     public List<string>? Pinned { get; set; }
 }

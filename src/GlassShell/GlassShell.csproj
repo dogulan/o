@@ -17,7 +17,7 @@
     <AssemblyName>GlassShell</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\GlassShell.ico</ApplicationIcon>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Product>GlassShell</Product>
     <Description>Windows 11 icin ultra hafif cam arayuz paketi</Description>
 

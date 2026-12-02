@@ -68,6 +68,11 @@ public sealed class SettingsService
             // v0.1'de Dock henüz yoktu ve "kapalı" kaydedilmişti; yeni varsayılanlarla aç.
             s.Dock = new DockSettings();
         }
+        if (s.Version < 3 && s.Dock.TaskbarMode == TaskbarMode.AutoHide)
+        {
+            // v0.2: otomatik gizlenen Windows görev çubuğu fare alta gidince Dock'un üstüne çıkıyordu.
+            s.Dock.TaskbarMode = TaskbarMode.Hidden;
+        }
         if (s.Version != AppSettings.CurrentVersion)
         {
             s.Version = AppSettings.CurrentVersion;

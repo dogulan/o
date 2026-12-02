@@ -35,7 +35,9 @@ Dinamik Çentik, Yüzen Dock ve Masaüstü Widget'ları.
 - Mini medya: kapak + oynat/duraklat + sonraki (kapağa tıklamak çentiği açar).
 - Tepsi özeti: gizli simgeler (˄), ağ, ses (fare tekerleğiyle ayarlanır), pil; saat/tarih (tıklayınca bildirim merkezi).
 - **Ekranda yer ayırma:** maksimize pencereler Dock'un üstünde biter.
-- **Windows görev çubuğu:** Dokunma / Otomatik gizle / Tamamen gizle. explorer.exe'ye dokunulmaz; orijinal durum diske kaydedilir ve
+- **Masaüstü simgeleri korunur:** çalışma alanı değişmeden önce simge konumları kaydedilir ve sonra geri konur;
+  Windows ile açılışta masaüstü tamamen yüklenene kadar hiçbir şeye dokunulmaz.
+- **Windows görev çubuğu:** Dokunma / Otomatik gizle / Tamamen gizle (varsayılan). explorer.exe'ye dokunulmaz; orijinal durum diske kaydedilir ve
   çıkışta, Acil Çıkış'ta, çökme sonrası ilk açılışta veya `GlassShell.exe --restore-taskbar` ile geri gelir.
 
 **Kontrol Merkezi (Ayarlar)** — tepsi simgesine tıklayın veya exe'yi/masaüstü kısayolunu tekrar açın
@@ -113,6 +115,8 @@ Oyun modu, ayar değişiklikleri ve kapatma otomatik olarak yönetilir.
 - **Windows görev çubuğu geri gelmediyse:** `Ctrl+Alt+Shift+End` (Acil Çıkış) veya Çalıştır'a (`Win+R`) `"<exe yolu>" --restore-taskbar` yazın.
   Son çare: Windows Ayarlar → Kişiselleştirme → Görev çubuğu → "Görev çubuğunu otomatik olarak gizle" kapatın.
 - Log dosyası: `%AppData%\GlassShell\log.txt` (Ayarlar → Hakkında → Log dosyasını aç).
+- Cam efekti: Acrylic/Bulanık modlarda köşeleri Windows 11 yuvarlatır (8 px). Tam hap şekli için Ultra Performans modu
+  (Windows 11 bulanıklığı özel şekillere göre kesmiyor; bu yüzden bulanık modda pencere her an tam görünen boyutta tutulur).
 - Bulanıklık görünmüyorsa: Windows Ayarlar → Kişiselleştirme → Renkler → **Saydamlık efektleri** açık olmalı.
   Ya da Ayarlar → Görünüm → **Ultra Performans** modunu seçin.
 - Her şeyi sıfırlamak için `%AppData%\GlassShell\settings.json` dosyasını silin.

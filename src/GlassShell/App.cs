@@ -39,6 +39,7 @@ public sealed class App : Application
     private SettingsWindow? _settingsWindow;
     private string _hotkeySignature = "";
     private string _themeSignature = "";
+    private bool _layeredMode;
     private bool _exiting;
 
     public App(string[] args, EventWaitHandle showSettingsEvent)
@@ -67,6 +68,7 @@ public sealed class App : Application
 
         Ui.LoadStyles(this);
         ThemeManager.Apply(Settings.Current.Theme);
+        _layeredMode = GlassWindow.IsLayeredMode(Settings.Current.Theme);
 
         // Kayıt defterindeki gerçek otomatik başlatma durumunu ayarla eşitle
         if (Autostart.IsEnabled() != Settings.Current.General.AutoStart)
@@ -95,12 +97,13 @@ public sealed class App : Application
         Tray.TaskbarCreated += _dock.OnExplorerRestarted;
         _modules.Add(_notch);
         _modules.Add(_dock);
-        ApplyModules();
-
-        // ---------------- oyun modu
         Guard.SuspendChanged += OnSuspendChanged;
         Guard.Polled += TaskbarController.Enforce;
-        Guard.Start(Settings.Current.General);
+
+        // Windows ile açıldıysa masaüstü (simgeler, görev çubuğu) tamamen yüklenmeden hiçbir şeye
+        // dokunma: aksi halde Explorer simgeleri yerleştirirken çalışma alanı değişir ve simgeler dağılır.
+        if (_args.Contains("--autostart")) StartWhenShellReady();
+        else StartModules();
 
         RegisterHotkeys();
         Settings.Changed += OnSettingsChanged;
@@ -120,6 +123,35 @@ public sealed class App : Application
     }
 
     // ==================================================================== modüller
+    private bool _modulesStarted;
+
+    private void StartModules()
+    {
+        if (_modulesStarted || _exiting) return;
+        _modulesStarted = true;
+        ApplyModules();
+        Guard.Start(Settings.Current.General);
+    }
+
+    private void StartWhenShellReady()
+    {
+        var started = DateTime.UtcNow;
+        DateTime? readyAt = null;
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        t.Tick += (_, _) =>
+        {
+            if (readyAt is null && DesktopIcons.IsShellReady()) readyAt = DateTime.UtcNow;
+            bool settled = readyAt is not null && DateTime.UtcNow - readyAt.Value > TimeSpan.FromSeconds(4);
+            if (settled || DateTime.UtcNow - started > TimeSpan.FromSeconds(90))
+            {
+                t.Stop();
+                Log.Info($"Masaüstü hazır, modüller başlatılıyor ({(DateTime.UtcNow - started).TotalSeconds:0} sn beklendi)");
+                StartModules();
+            }
+        };
+        t.Start();
+    }
+
     private void ApplyModules()
     {
         var s = Settings.Current;
@@ -159,10 +191,21 @@ public sealed class App : Application
         {
             _themeSignature = themeSig;
             ThemeManager.Apply(t);
+            bool layered = GlassWindow.IsLayeredMode(t);
+            if (layered != _layeredMode)
+            {
+                // Ultra Performans <-> bulanık: pencere türü değişir, modül pencerelerini yeniden kur
+                _layeredMode = layered;
+                foreach (var m in _modules.Where(m => m.IsRunning))
+                {
+                    try { m.Recreate(); }
+                    catch (Exception ex) { Log.Error($"Pencere yeniden oluşturulamadı: {m.DisplayName}", ex); }
+                }
+            }
         }
         Guard.Configure(s.General);
         if (Autostart.IsEnabled() != s.General.AutoStart) Autostart.Set(s.General.AutoStart);
-        ApplyModules();
+        if (_modulesStarted) ApplyModules();
         RegisterHotkeys();
     }
 
@@ -260,7 +303,6 @@ public sealed class App : Application
     public void EmergencyExit()
     {
         Log.Info("Acil çıkış istendi");
-        TaskbarController.Restore();
         ExitApp();
     }
 
@@ -268,6 +310,7 @@ public sealed class App : Application
     {
         if (_exiting) return;
         _exiting = true;
+        DesktopIcons.Snapshot(); // görev çubuğu geri gelince Windows simgeleri yeniden dizmesin
         try
         {
             Settings.Flush();
@@ -285,6 +328,7 @@ public sealed class App : Application
         finally
         {
             TaskbarController.Restore(); // ne olursa olsun görev çubuğu geri gelsin
+            DesktopIcons.RestoreBlocking();
             Log.Info("GlassShell kapandı");
             Shutdown();
         }

@@ -65,6 +65,7 @@ public sealed class DockWindow : GlassWindow
     private bool _appBarRegistered;
     private string _appBarKey = "";
     private Native.RECT _appBarRect;
+    private bool _appBarSet;
     private readonly DispatcherTimer _appBarDebounce;
 
     private bool _suspended;
@@ -88,7 +89,8 @@ public sealed class DockWindow : GlassWindow
         _appBarDebounce.Tick += (_, _) => { _appBarDebounce.Stop(); _appBarKey = ""; Reposition(); };
 
         // ------------------------------------------------------------ kabuk
-        _shell = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(10, 0, 14, 0) };
+        // Bulanık modda kenarlığı ve yuvarlak köşeyi Windows 11 (DWM) çizer; Ultra Performans'ta WPF.
+        _shell = new Border { BorderThickness = new Thickness(Layered ? 1 : 0), Padding = new Thickness(10, 0, 14, 0) };
         _shell.SetResourceReference(Border.BackgroundProperty, "Glass.Surface");
         _shell.SetResourceReference(Border.BorderBrushProperty, "Glass.Stroke");
         _row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -220,7 +222,7 @@ public sealed class DockWindow : GlassWindow
         _reserving = s.ReserveSpace;
         _s = s;
         Height = s.Height;
-        _shell.CornerRadius = new CornerRadius(s.Height / 2);
+        _shell.CornerRadius = new CornerRadius(ShellRadius(s.Height / 2));
         _mediaGroup.Visibility = s.ShowMedia && _media.Current.HasMedia ? Visibility.Visible : Visibility.Collapsed;
         _sepMedia.Visibility = _mediaGroup.Visibility;
         _trayGroup.Visibility = s.ShowTray ? Visibility.Visible : Visibility.Collapsed;
@@ -250,21 +252,6 @@ public sealed class DockWindow : GlassWindow
                 : m.WorkArea.Bottom - margin;
             return (m.Bounds.Left + (m.Bounds.Width - pw) / 2, bottom - ph);
         });
-        UpdateShape();
-    }
-
-    private void UpdateShape()
-    {
-        double w = ActualWidth > 0 ? ActualWidth : Width;
-        double h = ActualHeight > 0 ? ActualHeight : Height;
-        if (double.IsNaN(w) || w <= 0) return;
-        SetShape(new Rect(0, 0, w, h), h / 2, topSquare: false);
-    }
-
-    protected override void OnBackdropChanged()
-    {
-        base.OnBackdropChanged();
-        UpdateShape();
     }
 
     // ==================================================================== AppBar (yer ayırma)
@@ -295,7 +282,16 @@ public sealed class DockWindow : GlassWindow
         d.rc = new Native.RECT { Left = m.Bounds.Left, Right = m.Bounds.Right, Bottom = m.Bounds.Bottom, Top = m.Bounds.Bottom - heightPx };
         ShellNative.SHAppBarMessage(ShellNative.ABM_QUERYPOS, ref d);
         d.rc.Top = d.rc.Bottom - heightPx; // Windows alt kenarı yukarı taşımış olabilir; yüksekliği koru
-        ShellNative.SHAppBarMessage(ShellNative.ABM_SETPOS, ref d);
+
+        // Aynı alanı tekrar ayırmak Windows'un çalışma alanını yeniden hesaplatır (masaüstü simgeleri
+        // yeniden dizilebilir). Yalnızca gerçekten değiştiyse gönder.
+        bool same = _appBarRect.Left == d.rc.Left && _appBarRect.Top == d.rc.Top
+                    && _appBarRect.Right == d.rc.Right && _appBarRect.Bottom == d.rc.Bottom;
+        if (!same || !_appBarSet)
+        {
+            ShellNative.SHAppBarMessage(ShellNative.ABM_SETPOS, ref d);
+            _appBarSet = true;
+        }
 
         _appBarRect = d.rc;
         _appBarKey = key;
@@ -308,6 +304,8 @@ public sealed class DockWindow : GlassWindow
         var d = ShellNative.NewAppBarData(Handle);
         ShellNative.SHAppBarMessage(ShellNative.ABM_REMOVE, ref d);
         _appBarRegistered = false;
+        _appBarSet = false;
+        _appBarRect = default;
         _appBarKey = "";
     }
 
@@ -315,6 +313,8 @@ public sealed class DockWindow : GlassWindow
     public void OnExplorerRestarted()
     {
         _appBarRegistered = false;
+        _appBarSet = false;
+        _appBarRect = default;
         _appBarKey = "";
         Reposition();
     }

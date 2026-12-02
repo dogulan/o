@@ -25,6 +25,12 @@ public static class TaskbarController
     private static DispatcherTimer? _peekTimer;
     private static int _peekIdleTicks;
 
+    // "Tamamen gizle": Explorer görev çubuğunu tekrar gösterirse anında yakalayıp gizlemek için
+    // yalnızca explorer.exe'nin "pencere gösterildi" olaylarını dinleyen kanca (olay tabanlı, yoklama yok).
+    private static IntPtr _showHook;
+    private static readonly Native.WinEventProc ShowHookProc = OnExplorerWindowShown;
+    private const uint EVENT_OBJECT_SHOW = 0x8002;
+
     public static TaskbarMode CurrentMode => _mode;
 
     /// <summary>Görev çubuğunu istenen moda al.</summary>
@@ -48,6 +54,7 @@ public static class TaskbarController
             _mode = mode;
             SetAutoHide(true);
             SetTraysVisible(mode != TaskbarMode.Hidden || _peeking);
+            if (mode == TaskbarMode.Hidden) InstallShowHook(); else RemoveShowHook();
         }
         catch (Exception ex)
         {
@@ -59,6 +66,7 @@ public static class TaskbarController
     public static void Restore()
     {
         _mode = TaskbarMode.Untouched;
+        RemoveShowHook();
         StopPeek();
         try
         {
@@ -134,6 +142,30 @@ public static class TaskbarController
         if (!_peeking) return;
         _peeking = false;
         if (_mode == TaskbarMode.Hidden) SetTraysVisible(false);
+    }
+
+    private static void InstallShowHook()
+    {
+        RemoveShowHook(); // Explorer yeniden başladıysa PID değişmiştir
+        IntPtr tray = ShellNative.FindWindow("Shell_TrayWnd", null);
+        if (tray == IntPtr.Zero) return;
+        Native.GetWindowThreadProcessId(tray, out uint pid);
+        _showHook = Native.SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, IntPtr.Zero, ShowHookProc, pid, 0, Native.WINEVENT_OUTOFCONTEXT);
+    }
+
+    private static void RemoveShowHook()
+    {
+        if (_showHook == IntPtr.Zero) return;
+        Native.UnhookWinEvent(_showHook);
+        _showHook = IntPtr.Zero;
+    }
+
+    private static void OnExplorerWindowShown(IntPtr hook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        if (idObject != 0 || _mode != TaskbarMode.Hidden || _peeking) return;
+        string cls = Native.GetClassName(hwnd);
+        if (cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
+            ShellNative.ShowWindow(hwnd, ShellNative.SW_HIDE);
     }
 
     // ---------------------------------------------------------------- alt seviye

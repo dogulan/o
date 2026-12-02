@@ -63,8 +63,9 @@ public static class ThemeManager
         // Klasik Blur renk almadığı için tonu WPF verir.
         double surfaceAlpha = t.Backdrop switch
         {
+            BackdropMode.Acrylic => 0.08,
             BackdropMode.Blur => Math.Clamp(t.TintOpacity, 0.15, 0.95),
-            _ => 0.08,
+            _ => Math.Clamp(0.62 + t.TintOpacity * 0.35, 0.6, 0.98), // Ultra Performans: rengi WPF çizer
         };
 
         Set(res, "Glass.Surface", WithAlpha(tint, surfaceAlpha));

@@ -362,7 +362,7 @@ public sealed class SettingsWindow : Window
         }
 
         p.Children.Add(Card(
-            Row("Bulanıklık türü", "Acrylic: Windows 11'in yerel buzlu camı. Bulanık: daha sade. Ultra Performans: bulanıklık kapalı, düz yarı saydam renk (en düşük GPU yükü).", seg),
+            Row("Bulanıklık türü", "Acrylic: Windows 11'in yerel buzlu camı. Bulanık: daha sade. Bu iki modda köşeleri Windows 11 yuvarlatır. Ultra Performans: bulanıklık kapalı, düz yarı saydam renk, tam hap şekli ve en düşük GPU yükü.", seg),
             Row("Cam yoğunluğu", "Düşük değer daha saydam, yüksek değer daha koyu/okunaklı bir cam verir.",
                 ValueSlider(0, 100, t.TintOpacity * 100, v => $"%{v:0}", v => _settings.Update(x => x.Theme.TintOpacity = Math.Round(v) / 100.0)))
         ));

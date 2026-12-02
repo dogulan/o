@@ -24,7 +24,11 @@ public sealed class NotchWindow : GlassWindow
 {
     private enum NotchState { Collapsed, Peek, Expanded }
 
-    private const double Pad = 0;            // kabuk ile pencere kenarı arası
+    /// <summary>
+    /// Bulanık modda pencerenin üst kısmı ekranın dışına taşırılır; böylece Windows 11'in
+    /// yuvarlattığı üst köşeler görünmez ve çentik ekranın tepesine yapışık durur.
+    /// </summary>
+    private const double TopHide = 10;
     private const double ExpandedRadius = 24;
     private const double PeekWidthExtra = 150;
 
@@ -67,6 +71,8 @@ public sealed class NotchWindow : GlassWindow
 
     private bool _suspended;
     private bool _mouseInside;
+    private int _centerXPx, _topPx;
+    private bool _placed;
 
     private static readonly CultureInfo Tr = new("tr-TR");
 
@@ -87,13 +93,14 @@ public sealed class NotchWindow : GlassWindow
         _clockTimer.Tick += (_, _) => UpdateClock();
 
         // ---------------------------------------------------------------- kabuk
+        // Layered (Ultra Performans): pencere sabit ve büyük, kabuk içinde küçülüp büyür.
+        // Bulanık mod: kabuk pencereyi doldurur, pencerenin kendisi büyüyüp küçülür.
         _shell = new Border
         {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Top,
-            BorderThickness = new Thickness(1, 0, 1, 1),
+            HorizontalAlignment = Layered ? HorizontalAlignment.Center : HorizontalAlignment.Stretch,
+            VerticalAlignment = Layered ? VerticalAlignment.Top : VerticalAlignment.Stretch,
+            BorderThickness = Layered ? new Thickness(1, 0, 1, 1) : new Thickness(0),
             ClipToBounds = true,
-            Margin = new Thickness(0, Pad, 0, 0),
         };
         _shell.SetResourceReference(Border.BackgroundProperty, "Glass.Surface");
         _shell.SetResourceReference(Border.BorderBrushProperty, "Glass.Stroke");
@@ -101,7 +108,7 @@ public sealed class NotchWindow : GlassWindow
         _shell.MouseLeave += (_, _) => OnMouseLeaveShell();
         _shell.MouseLeftButtonUp += (_, _) => { if (_state != NotchState.Expanded) Expand(); };
 
-        var layers = new Grid();
+        var layers = new Grid { Margin = new Thickness(0, Layered ? 0 : TopHide, 0, 0) };
         _shell.Child = layers;
 
         // ---------------------------------------------------------------- kapalı görünüm
@@ -229,8 +236,17 @@ public sealed class NotchWindow : GlassWindow
         _collapseTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(s.CollapseDelayMs, 50, 5000));
         _expanded.Width = s.ExpandedWidth;
         _expanded.Height = s.ExpandedHeight;
-        Width = Math.Max(s.ExpandedWidth, s.CollapsedWidth + PeekWidthExtra) + 2;
-        Height = s.ExpandedHeight + Pad + 2;
+        if (Layered)
+        {
+            Width = Math.Max(s.ExpandedWidth, s.CollapsedWidth + PeekWidthExtra) + 2;
+            Height = s.ExpandedHeight + 2;
+        }
+        else if (!_placed)
+        {
+            // İlk gösterim için yaklaşık boyut; Reposition piksel hassasiyetinde düzeltir
+            Width = s.CollapsedWidth;
+            Height = s.CollapsedHeight + TopHide;
+        }
 
         var (w, h, r) = Target(_state);
         SetGeometry(w, h, r);
@@ -241,8 +257,25 @@ public sealed class NotchWindow : GlassWindow
     {
         if (Handle == IntPtr.Zero) return;
         var mon = Monitors.Get(_s.MonitorIndex);
-        PlaceOnMonitor(mon, (m, pw, ph) => (m.Bounds.Left + (m.Bounds.Width - pw) / 2, m.Bounds.Top));
-        UpdateRegion();
+        PlaceOnMonitor(mon, (m, pw, ph) =>
+        {
+            _centerXPx = m.Bounds.Left + m.Bounds.Width / 2;
+            _topPx = m.Bounds.Top;
+            _placed = true;
+            int hide = Layered ? 0 : (int)Math.Round(TopHide * DpiScale);
+            return (_centerXPx - pw / 2, _topPx - hide);
+        });
+        ApplyWindowBounds();
+    }
+
+    /// <summary>Bulanık modda pencereyi görünen çentik boyutuna getirir (animasyonun her karesinde).</summary>
+    private void ApplyWindowBounds()
+    {
+        if (Layered || !_placed) return;
+        double s = DpiScale;
+        int w = (int)Math.Round(_w * s);
+        int h = (int)Math.Round((_h + TopHide) * s);
+        SetBoundsPx(_centerXPx - w / 2, _topPx - (int)Math.Round(TopHide * s), w, h);
     }
 
     private (double w, double h, double r) Target(NotchState st) => st switch
@@ -255,9 +288,12 @@ public sealed class NotchWindow : GlassWindow
     private void SetGeometry(double w, double h, double r)
     {
         _w = w; _h = h; _r = r;
-        _shell.Width = w;
-        _shell.Height = h;
-        _shell.CornerRadius = new CornerRadius(0, 0, r, r);
+        if (Layered)
+        {
+            _shell.Width = w;
+            _shell.Height = h;
+            _shell.CornerRadius = new CornerRadius(0, 0, r, r);
+        }
 
         // İçerik geçişi: açıklık oranına göre iki katman arasında yumuşak geçiş
         double span = Math.Max(1, _s.ExpandedHeight - _s.CollapsedHeight);
@@ -267,16 +303,8 @@ public sealed class NotchWindow : GlassWindow
         _collapsed.Visibility = _collapsed.Opacity <= 0.01 ? Visibility.Hidden : Visibility.Visible;
         _expanded.IsHitTestVisible = p > 0.95;
 
-        UpdateRegion();
+        ApplyWindowBounds();
     }
-
-    private void UpdateRegion()
-    {
-        double x = (ActualWidth > 0 ? ActualWidth : Width) / 2 - _w / 2;
-        SetShape(new Rect(x, Pad, _w, _h), _r, topSquare: true);
-    }
-
-    protected override void OnBackdropChanged() => UpdateRegion();
 
     private static double SmoothStep(double a, double b, double x)
     {

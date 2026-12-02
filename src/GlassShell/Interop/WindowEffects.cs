@@ -71,20 +71,5 @@ internal static class WindowEffects
         }
     }
 
-    /// <summary>
-    /// Bulanıklığın şeklini belirleyen pencere bölgesi (piksel cinsinden).
-    /// topSquare=true ise üst köşeler düz kalır (ekranın üstüne yapışık çentik için).
-    /// </summary>
-    public static void SetRoundRegion(IntPtr hwnd, int x, int y, int w, int h, int radius, bool topSquare)
-    {
-        if (w <= 0 || h <= 0) return;
-        int d = Math.Max(0, radius * 2);
-        int top = topSquare ? y - radius - 1 : y;
-        // +1: CreateRoundRectRgn sağ/alt kenarı hariç tutar
-        IntPtr rgn = Native.CreateRoundRectRgn(x, top, x + w + 1, y + h + 1, d, d);
-        // Başarılı olursa bölgenin sahibi artık sistem; silmemeliyiz.
-        if (Native.SetWindowRgn(hwnd, rgn, true) == 0)
-            Native.DeleteObject(rgn);
-    }
 
 }

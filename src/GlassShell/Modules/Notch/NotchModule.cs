@@ -42,6 +42,14 @@ public sealed class NotchModule : IModule
 
     public void ApplySettings(AppSettings s) => _window?.ApplyLayout(s.Notch);
 
+    public void Recreate()
+    {
+        if (_window is null) return;
+        Stop();
+        Start();
+        if (App.Instance.Guard.IsSuspended) Suspend();
+    }
+
     public void Toggle() => _window?.Toggle();
 
     public void Reposition() => _window?.Reposition();

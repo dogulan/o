@@ -21,4 +21,10 @@ public interface IModule
 
     /// <summary>Tema veya modül ayarları değiştiğinde çağrılır (yalnızca çalışırken).</summary>
     void ApplySettings(AppSettings settings);
+
+    /// <summary>
+    /// Pencereleri baştan oluştur (cam efekti Ultra Performans ile bulanık arasında değişince
+    /// pencere türü değişmek zorunda). Windows'a yapılan değişikliklere (görev çubuğu) dokunmaz.
+    /// </summary>
+    void Recreate();
 }
