@@ -97,7 +97,9 @@ $n.ContextMenuStrip = $m
 $n.Visible = $true
 [System.Windows.Forms.Application]::Run()
 '@
-$trayProc = Start-Process powershell -ArgumentList "-NoProfile", "-Command", $trayApp -WindowStyle Hidden -PassThru
+function Enc($script) { [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script)) }
+# Not: Start-Process argümanları tırnaklamadan birleştirir; çok satırlı betik -EncodedCommand ile verilmeli
+$trayProc = Start-Process powershell -ArgumentList "-NoProfile", "-EncodedCommand", (Enc $trayApp) -WindowStyle Hidden -PassThru
 Start-Sleep -Seconds 3
 
 $p = Start-Process -FilePath $Exe -PassThru
@@ -156,12 +158,15 @@ if (ClickUia "Gizli simgeler") {
 $fsApp = @'
 Add-Type -AssemblyName System.Windows.Forms
 $f = New-Object System.Windows.Forms.Form
-$f.FormBorderStyle = "None"; $f.WindowState = "Maximized"; $f.BackColor = "DarkGreen"; $f.Text = "Tam Ekran Test"
-$t = New-Object System.Windows.Forms.Timer; $t.Interval = 6000; $t.Add_Tick({ $f.Close() }); $t.Start()
+$f.FormBorderStyle = "None"; $f.StartPosition = "Manual"; $f.BackColor = "DarkGreen"; $f.Text = "Tam Ekran Test"; $f.TopMost = $true
+$f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds   # oyunlar gibi monitörün TAMAMI
+$f.Add_Shown({ $f.Activate() })
+$t = New-Object System.Windows.Forms.Timer; $t.Interval = 7000; $t.Add_Tick({ $f.Close() }); $t.Start()
 [void]$f.ShowDialog()
 '@
-$fs = Start-Process powershell -ArgumentList "-NoProfile", "-Command", $fsApp -PassThru
+$fs = Start-Process powershell -ArgumentList "-NoProfile", "-EncodedCommand", (Enc $fsApp) -PassThru
 Start-Sleep -Seconds 4
+Shot "5b-tam-ekran"
 Rep "TAM EKRAN sırasında GlassShell görünür pencereleri: '$([W]::Windows($gp))' (boş olmalı)"
 $fs.WaitForExit(10000) | Out-Null
 Start-Sleep -Seconds 3

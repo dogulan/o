@@ -69,6 +69,7 @@ public sealed class DockWindow : GlassWindow
 
     private bool _suspended;
     private string _lastPlacement = "";
+    private int _skipLogs;
     /// <summary>O an kullanılan gerçek yükseklik (DIP). Görev çubuğu şeridine sığmak için ayardan küçük olabilir.</summary>
     private double _h;
 
@@ -175,9 +176,12 @@ public sealed class DockWindow : GlassWindow
         _media.Changed += OnMediaChanged;
         _status.Changed += UpdateTray;
         SizeChanged += (_, _) => Reposition();
+        SourceInitialized += (_, _) => Safe("yerleşim (hwnd)", Reposition);
+        ContentRendered += (_, _) => Safe("yerleşim (ilk çizim)", Reposition);
         LocationChanged += (_, _) => { if (!IsSyncingPosition && IsLoaded) Dispatcher.BeginInvoke(DispatcherPriority.Background, Reposition); };
         Loaded += (_, _) =>
         {
+            Log.Info("Dock yüklendi");
             // Her adım ayrı korunur: bir alt sistemin hatası Dock'un yerleşmesini engellemesin.
             Safe("yerleşim", Reposition);
             Safe("pencereler", () => { _tracker.Refresh(); RebuildApps(); });
@@ -290,7 +294,11 @@ public sealed class DockWindow : GlassWindow
     /// </summary>
     public void Reposition()
     {
-        if (Handle == IntPtr.Zero || _suspended) return;
+        if (Handle == IntPtr.Zero || _suspended)
+        {
+            if (_skipLogs++ < 5) Log.Info($"Dock yerleşimi atlandı (handle={(Handle != IntPtr.Zero)}, uyku={_suspended})");
+            return;
+        }
         var mon = Monitors.Get(_s.MonitorIndex);
         int tx = 0, ty = 0;
         PlaceOnMonitor(mon, (m, pw, ph) =>
