@@ -18,6 +18,7 @@ public sealed class AudioService
     private static Guid IID_IAudioEndpointVolume = typeof(IAudioEndpointVolume).GUID;
 
     private IMMDeviceEnumerator? _enumerator;
+    private bool _noDeviceLogged;
 
     private IMMDeviceEnumerator Enumerator => _enumerator ??= (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
 
@@ -31,7 +32,9 @@ public sealed class AudioService
         }
         catch (Exception ex)
         {
-            Log.Error("Varsayılan ses cihazı bulunamadı", ex);
+            // Ses cihazı yoksa (ör. sunucu) her çağrıda log'u doldurmasın: bir kez yaz
+            if (!_noDeviceLogged) Log.Info($"Varsayılan ses cihazı yok ({ex.Message})");
+            _noDeviceLogged = true;
             return null;
         }
     }

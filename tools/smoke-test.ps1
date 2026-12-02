@@ -1,9 +1,11 @@
 ﻿# GlassShell Windows kabul testi (GitHub Actions windows-latest, Windows PowerShell 5.1).
-# Uygulamayı gerçekten çalıştırır, gerçek fare tıklamalarıyla dener ve sonuçları "::notice::"
-# satırlarıyla raporlar (GitHub adım başına en fazla 10 not saklar; bu yüzden az ve toplu not).
-param([string]$Exe = "out\GlassShell\GlassShell.exe")
+# Uygulamayı gerçekten çalıştırır, gerçek fare tıklamalarıyla dener; ekran görüntülerini,
+# raporu ve log'u $Out klasörüne yazar (iş akışı bunları git ref'ine yükler).
+param([string]$Exe = "out\GlassShell\GlassShell.exe", [string]$Out = "smoke-results")
 $ErrorActionPreference = "Continue"
 $Exe = (Resolve-Path $Exe).Path
+New-Item -ItemType Directory -Force -Path $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @"
@@ -61,12 +63,7 @@ function Shot($name) {
     $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
-    $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
-    $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
-    $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 50L
-    $ms = New-Object System.IO.MemoryStream
-    $bmp.Save($ms, $codec, $ep)
-    Write-Host "::notice title=shot-$name::$([Convert]::ToBase64String($ms.ToArray()))"
+    $bmp.Save((Join-Path $Out "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
   } catch { R "shot $name HATA: $_" }
 }
 function FindUia($name) {
@@ -168,8 +165,7 @@ R "KAPANIŞ: süreç bitti=$($p.HasExited); Explorer görev çubuğu görünür=
 Shot "6-kapanis"
 Stop-Process -Id $trayProc.Id -ErrorAction SilentlyContinue
 
-Write-Host "::notice title=rapor::$(($report -join ' || ') -replace "`r?`n", ' ')"
+$report | Set-Content -Path (Join-Path $Out "rapor.txt") -Encoding UTF8
 $log = Join-Path $env:APPDATA "GlassShell\log.txt"
-$logText = if (Test-Path $log) { (Get-Content $log) -join ' || ' } else { "log yok" }
-if ($logText.Length -gt 60000) { $logText = $logText.Substring($logText.Length - 60000) }
-Write-Host "::notice title=log::$logText"
+if (Test-Path $log) { Copy-Item $log (Join-Path $Out "log.txt") }
+Write-Host "::notice title=rapor::$((($report | Select-Object -First 12) -join ' || ') -replace '%', '%25')"
