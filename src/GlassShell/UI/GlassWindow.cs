@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -11,11 +12,24 @@ namespace GlassShell.UI;
 /// Tüm yüzen cam pencerelerin (Çentik, Dock, Widget) temeli:
 /// - Görev çubuğunda / Alt+Tab'da görünmez, tıklanınca odak çalmaz.
 /// - Windows'un DWM Acrylic/Blur efektini kullanır; şekli pencere bölgesiyle (region) verilir.
-/// - "Düz" (Ultra Performans) modunda bulanıklık tamamen kapanır.
+/// - "Ultra Performans" modunda bulanıklık kapanır, DWM düz yarı saydam renk çizer.
+///
+/// Neden "layered" (AllowsTransparency) değil? Windows, layered pencerelerde bulanıklığı
+/// pencere bölgesine göre kırpmıyor; bulanık dikdörtgen tüm pencereyi kaplıyordu (v0.1 hatası).
+/// Normal pencere + DwmExtendFrameIntoClientArea ile WPF saydamlığı korunur ve DWM bölgeye uyar.
 /// </summary>
 public class GlassWindow : Window
 {
-    private BackdropMode _backdrop = BackdropMode.Acrylic;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MARGINS { public int Left, Right, Top, Bottom; }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS margins);
+
+    private Rect _shapeDip;
+    private double _shapeRadius;
+    private bool _shapeTopSquare;
+    private bool _hasShape;
 
     public IntPtr Handle { get; private set; }
 
@@ -25,7 +39,7 @@ public class GlassWindow : Window
     public GlassWindow()
     {
         WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
+        AllowsTransparency = false;
         Background = Brushes.Transparent;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
@@ -34,12 +48,10 @@ public class GlassWindow : Window
         SnapsToDevicePixels = true;
         FontFamily = Ui.TextFont;
         SourceInitialized += OnSourceInitialized;
+        DpiChanged += (_, _) => ReapplyShape();
         ThemeManager.ThemeChanged += OnThemeChanged;
         Closed += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
     }
-
-    public BackdropMode Backdrop => _backdrop;
-    protected bool UsesRegion => _backdrop != BackdropMode.Solid;
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
@@ -48,15 +60,22 @@ public class GlassWindow : Window
         if (NoActivate) ex |= Native.WS_EX_NOACTIVATE;
         Native.AddExStyle(Handle, ex);
 
+        if (HwndSource.FromHwnd(Handle) is { } src)
+        {
+            // WPF'in saydam pikselleri gerçekten saydam kalsın (siyah değil)
+            if (src.CompositionTarget is not null)
+                src.CompositionTarget.BackgroundColor = Colors.Transparent;
+            if (NoActivate) src.AddHook(NoActivateHook);
+        }
+        var m = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+        DwmExtendFrameIntoClientArea(Handle, ref m);
+
         if (Native.IsWindows11)
         {
             // DWM'in kendi köşe yuvarlamasını ve 1px kenarlığını kapat; şekli biz veriyoruz.
             Native.SetDwm(Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, Native.DWMWCP_DONOTROUND);
             Native.SetDwm(Handle, Native.DWMWA_BORDER_COLOR, Native.DWMWA_COLOR_NONE);
         }
-
-        if (NoActivate && HwndSource.FromHwnd(Handle) is { } src)
-            src.AddHook(NoActivateHook);
 
         ApplyBackdrop(App.Settings.Current.Theme);
     }
@@ -78,44 +97,54 @@ public class GlassWindow : Window
 
     protected virtual void ApplyBackdrop(ThemeSettings t)
     {
-        var old = _backdrop;
-        _backdrop = t.Backdrop;
         var tint = ThemeManager.Parse(t.Tint, Colors.Black);
         WindowEffects.Apply(Handle, t.Backdrop, tint, t.TintOpacity);
-        if (_backdrop == BackdropMode.Solid && old != BackdropMode.Solid)
-            WindowEffects.ClearRegion(Handle);
         OnBackdropChanged();
     }
 
     /// <summary>Alt sınıflar bölgeyi (şekli) yeniden hesaplamak için override eder.</summary>
-    protected virtual void OnBackdropChanged() { }
+    protected virtual void OnBackdropChanged() => ReapplyShape();
 
     public double DpiScale => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
-    /// <summary>DIP cinsinden bir dikdörtgeni pencere bölgesi olarak ayarlar (bulanıklığın şekli).</summary>
+    /// <summary>
+    /// DIP cinsinden bir dikdörtgeni pencerenin şekli yapar: bulanıklık, çizim ve fare tıklamaları
+    /// yalnızca bu alanın içinde olur, dışı tamamen "yok" sayılır.
+    /// </summary>
     protected void SetShape(Rect dip, double radius, bool topSquare)
     {
-        if (Handle == IntPtr.Zero || !UsesRegion) return;
+        _shapeDip = dip;
+        _shapeRadius = radius;
+        _shapeTopSquare = topSquare;
+        _hasShape = true;
+        ReapplyShape();
+    }
+
+    private void ReapplyShape()
+    {
+        if (Handle == IntPtr.Zero || !_hasShape) return;
         double s = DpiScale;
+        var dip = _shapeDip;
         WindowEffects.SetRoundRegion(Handle,
             (int)Math.Round(dip.X * s), (int)Math.Round(dip.Y * s),
             (int)Math.Round(dip.Width * s), (int)Math.Round(dip.Height * s),
-            (int)Math.Round(radius * s), topSquare);
+            (int)Math.Round(_shapeRadius * s), _shapeTopSquare);
     }
 
     /// <summary>
     /// Pencereyi fiziksel piksel koordinatlarıyla bir monitöre yerleştirir.
-    /// place: (monitör sınırları, pencerenin piksel boyutu) -> sol üst köşe.
+    /// place: (monitör, pencerenin piksel boyutu) -> sol üst köşe. Lambda çağrıldığında
+    /// pencere zaten hedef monitördedir, yani DpiScale o monitörün ölçeğidir.
     /// </summary>
-    protected void PlaceOnMonitor(MonitorInfo mon, Func<Native.RECT, int, int, (int x, int y)> place)
+    protected void PlaceOnMonitor(MonitorInfo mon, Func<MonitorInfo, int, int, (int x, int y)> place)
     {
         if (Handle == IntPtr.Zero) return;
         const uint flags = Native.SWP_NOSIZE | Native.SWP_NOACTIVATE;
+        const uint noZ = 0x0004; // SWP_NOZORDER
         // Önce monitöre taşı: farklı DPI varsa WPF pencereyi yeniden ölçekler.
-        Native.SetWindowPos(Handle, IntPtr.Zero, mon.Bounds.Left, mon.Bounds.Top, 0, 0, flags | 0x0004 /*NOZORDER*/);
+        Native.SetWindowPos(Handle, IntPtr.Zero, mon.Bounds.Left, mon.Bounds.Top, 0, 0, flags | noZ);
         Native.GetWindowRect(Handle, out var r);
-        var (x, y) = place(mon.Bounds, r.Width, r.Height);
-        Native.SetWindowPos(Handle, Topmost ? Native.HWND_TOPMOST : IntPtr.Zero, x, y, 0, 0,
-            flags | (Topmost ? 0u : 0x0004u));
+        var (x, y) = place(mon, r.Width, r.Height);
+        Native.SetWindowPos(Handle, Topmost ? Native.HWND_TOPMOST : IntPtr.Zero, x, y, 0, 0, flags | (Topmost ? 0u : noZ));
     }
 }

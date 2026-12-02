@@ -241,7 +241,7 @@ public sealed class NotchWindow : GlassWindow
     {
         if (Handle == IntPtr.Zero) return;
         var mon = Monitors.Get(_s.MonitorIndex);
-        PlaceOnMonitor(mon, (b, pw, ph) => (b.Left + (b.Width - pw) / 2, b.Top));
+        PlaceOnMonitor(mon, (m, pw, ph) => (m.Bounds.Left + (m.Bounds.Width - pw) / 2, m.Bounds.Top));
         UpdateRegion();
     }
 
@@ -272,7 +272,6 @@ public sealed class NotchWindow : GlassWindow
 
     private void UpdateRegion()
     {
-        if (Handle == IntPtr.Zero) return;
         double x = (ActualWidth > 0 ? ActualWidth : Width) / 2 - _w / 2;
         SetShape(new Rect(x, Pad, _w, _h), _r, topSquare: true);
     }

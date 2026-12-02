@@ -59,12 +59,12 @@ public static class ThemeManager
         bool lightGlass = Luma(tint) > 0.6;
 
         // Cam yüzeyinin WPF tarafındaki rengi, seçilen bulanıklık moduna göre değişir:
-        // Acrylic'te renklendirmeyi DWM yapar, biz sadece hafif bir parlaklık ekleriz.
+        // Acrylic ve Ultra Performans'ta renklendirmeyi DWM yapar, biz sadece hafif bir parlaklık ekleriz.
+        // Klasik Blur renk almadığı için tonu WPF verir.
         double surfaceAlpha = t.Backdrop switch
         {
-            BackdropMode.Acrylic => 0.10,
             BackdropMode.Blur => Math.Clamp(t.TintOpacity, 0.15, 0.95),
-            _ => Math.Clamp(0.62 + t.TintOpacity * 0.35, 0.6, 0.98),
+            _ => 0.08,
         };
 
         Set(res, "Glass.Surface", WithAlpha(tint, surfaceAlpha));

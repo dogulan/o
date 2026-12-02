@@ -47,11 +47,13 @@ internal static class WindowEffects
         {
             Core.BackdropMode.Acrylic => AccentState.AcrylicBlurBehind,
             Core.BackdropMode.Blur => AccentState.BlurBehind,
-            _ => AccentState.Disabled,
+            // Ultra Performans: bulanıklık yok, DWM sadece yarı saydam düz renk çizer
+            _ => AccentState.TransparentGradient,
         };
 
         // Acrylic alfa 0 olursa bazı sürümlerde tamamen saydam kalıyor; en az 1.
-        byte a = (byte)Math.Clamp((int)(tintOpacity * 255), 1, 255);
+        double alpha = mode == Core.BackdropMode.Solid ? 0.62 + tintOpacity * 0.35 : tintOpacity;
+        byte a = (byte)Math.Clamp((int)(alpha * 255), 1, 255);
         uint abgr = ((uint)a << 24) | ((uint)tint.B << 16) | ((uint)tint.G << 8) | tint.R;
 
         var policy = new AccentPolicy { AccentState = state, AccentFlags = 0, GradientColor = abgr };
@@ -85,5 +87,4 @@ internal static class WindowEffects
             Native.DeleteObject(rgn);
     }
 
-    public static void ClearRegion(IntPtr hwnd) => Native.SetWindowRgn(hwnd, IntPtr.Zero, true);
 }

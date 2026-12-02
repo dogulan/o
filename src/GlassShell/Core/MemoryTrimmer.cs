@@ -26,3 +26,28 @@ public static class MemoryTrimmer
         }
     }
 }
+
+/// <summary>Görev Yöneticisi'nin "Bellek" sütunuyla aynı değer: özel çalışma kümesi.</summary>
+public static class MemoryInfo
+{
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct PROCESS_MEMORY_COUNTERS_EX2
+    {
+        public int cb;
+        public int PageFaultCount;
+        public UIntPtr PeakWorkingSetSize, WorkingSetSize, QuotaPeakPagedPoolUsage, QuotaPagedPoolUsage,
+            QuotaPeakNonPagedPoolUsage, QuotaNonPagedPoolUsage, PagefileUsage, PeakPagefileUsage, PrivateUsage,
+            PrivateWorkingSetSize;
+        public ulong SharedCommitUsage;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "K32GetProcessMemoryInfo")]
+    private static extern bool GetProcessMemoryInfo(IntPtr process, ref PROCESS_MEMORY_COUNTERS_EX2 counters, int cb);
+
+    /// <summary>Bayt cinsinden özel çalışma kümesi; desteklenmiyorsa -1.</summary>
+    public static long PrivateWorkingSet()
+    {
+        var c = new PROCESS_MEMORY_COUNTERS_EX2 { cb = System.Runtime.InteropServices.Marshal.SizeOf<PROCESS_MEMORY_COUNTERS_EX2>() };
+        return GetProcessMemoryInfo(Native.GetCurrentProcess(), ref c, c.cb) ? (long)c.PrivateWorkingSetSize.ToUInt64() : -1;
+    }
+}

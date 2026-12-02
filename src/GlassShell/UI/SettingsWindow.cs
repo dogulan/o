@@ -505,11 +505,13 @@ public sealed class SettingsWindow : Window
         double cpuPct = elapsed > 0 ? (cpu - _lastCpu).TotalMilliseconds / (elapsed * Environment.ProcessorCount) * 100 : 0;
         _lastCpu = cpu;
         _lastCpuAt = now;
+        long pws = MemoryInfo.PrivateWorkingSet();
 
         _perfText.Text =
             $"CPU (son 2 sn)     : %{cpuPct:0.00}\n" +
-            $"Çalışma kümesi     : {proc.WorkingSet64 / 1048576.0:0.0} MB\n" +
-            $"Özel bellek        : {proc.PrivateMemorySize64 / 1048576.0:0.0} MB\n" +
+            $"Görev Yöneticisi   : {(pws >= 0 ? $"{pws / 1048576.0:0.0} MB" : "-")}  (özel çalışma kümesi)\n" +
+            $"Çalışma kümesi     : {proc.WorkingSet64 / 1048576.0:0.0} MB  (paylaşılan DLL'ler dahil)\n" +
+            $"Ayrılan (commit)   : {proc.PrivateMemorySize64 / 1048576.0:0.0} MB\n" +
             $"Yönetilen yığın    : {GC.GetTotalMemory(false) / 1048576.0:0.0} MB\n" +
             $"Thread sayısı      : {proc.Threads.Count}\n" +
             $"Durum              : {(App.Instance.Guard.IsSuspended ? "Uykuda" : "Aktif")}";

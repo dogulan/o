@@ -25,11 +25,13 @@ jobs:
 
       # Küçük exe: bilgisayarda ".NET 8 Desktop Runtime" kurulu olmalı
       - name: Yayınla (framework-dependent)
-        run: dotnet publish src/GlassShell/GlassShell.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o out/GlassShell
+        run: dotnet publish src/GlassShell/GlassShell.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:DebugType=none -o out/GlassShell
 
-      # Kurulum gerektirmeyen exe: .NET dahil (daha büyük dosya)
+      # Kurulum gerektirmeyen exe: .NET dahil (daha büyük dosya).
+      # Bilerek SIKIŞTIRILMIYOR: sıkıştırılmış tek dosya, açılışta tüm DLL'leri RAM'e açar
+      # (v0.1'de ~150 MB fazladan özel bellek). Sıkıştırmasız dosya diskten eşlenir.
       - name: Yayınla (self-contained)
-        run: dotnet publish src/GlassShell/GlassShell.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/GlassShell-portable
+        run: dotnet publish src/GlassShell/GlassShell.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=none -o out/GlassShell-portable
 
       - uses: actions/upload-artifact@v4
         with:
@@ -39,14 +41,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: GlassShell-win-x64-portable
-          path: out/GlassShell-portable/GlassShell.exe
+          path: out/GlassShell-portable/
 
       - name: Sürüm paketleri
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
           Compress-Archive -Path out/GlassShell/GlassShell.exe -DestinationPath GlassShell-win-x64.zip
-          Compress-Archive -Path out/GlassShell-portable/GlassShell.exe -DestinationPath GlassShell-win-x64-portable.zip
+          Compress-Archive -Path out/GlassShell-portable/* -DestinationPath GlassShell-win-x64-portable.zip
 
       - name: GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
