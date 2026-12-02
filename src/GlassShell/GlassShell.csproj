@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    GlassShell - Windows 11 ultra hafif cam arayüz paketi.
+    Not: UI tamamen C# ile kuruluyor, stiller çalışma anında XAML'dan yükleniyor.
+    Bu sayede proje Linux CI'da bile derlenebiliyor (UseWPF yerine FrameworkReference).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>GlassShell</RootNamespace>
+    <AssemblyName>GlassShell</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\GlassShell.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Product>GlassShell</Product>
+    <Description>Windows 11 icin ultra hafif cam arayuz paketi</Description>
+
+    <!-- Bellek / CPU: tek GC heap, arka plan GC thread'i yok -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <SatelliteResourceLanguages>tr;en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="UI\Controls.xaml" LogicalName="GlassShell.Controls.xaml" />
+  </ItemGroup>
+
+</Project>

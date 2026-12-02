@@ -1,0 +1,57 @@
+name: Derle (Windows)
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Derle
+        run: dotnet build src/GlassShell/GlassShell.csproj -c Release
+
+      # Küçük exe: bilgisayarda ".NET 8 Desktop Runtime" kurulu olmalı
+      - name: Yayınla (framework-dependent)
+        run: dotnet publish src/GlassShell/GlassShell.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o out/GlassShell
+
+      # Kurulum gerektirmeyen exe: .NET dahil (daha büyük dosya)
+      - name: Yayınla (self-contained)
+        run: dotnet publish src/GlassShell/GlassShell.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/GlassShell-portable
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlassShell-win-x64
+          path: out/GlassShell/GlassShell.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlassShell-win-x64-portable
+          path: out/GlassShell-portable/GlassShell.exe
+
+      - name: Sürüm paketleri
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          Compress-Archive -Path out/GlassShell/GlassShell.exe -DestinationPath GlassShell-win-x64.zip
+          Compress-Archive -Path out/GlassShell-portable/GlassShell.exe -DestinationPath GlassShell-win-x64-portable.zip
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            GlassShell-win-x64.zip
+            GlassShell-win-x64-portable.zip
