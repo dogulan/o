@@ -25,7 +25,7 @@ public static class Program
         if (Array.Exists(args, a => a.Equals("--restore-taskbar", StringComparison.OrdinalIgnoreCase)))
         {
             TaskbarController.Restore();
-            ShellNative.ShowWindow(ShellNative.FindWindow("Shell_TrayWnd", null), ShellNative.SW_SHOWNA);
+            ShellNative.ShowWindow(TaskbarController.ExplorerTray(), ShellNative.SW_SHOWNA);
             return 0;
         }
 

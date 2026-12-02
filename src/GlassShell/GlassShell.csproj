@@ -17,7 +17,7 @@
     <AssemblyName>GlassShell</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\GlassShell.ico</ApplicationIcon>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <Product>GlassShell</Product>
     <Description>Windows 11 icin ultra hafif cam arayuz paketi</Description>
 
@@ -32,6 +32,11 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Sistem tepsisi (Shell_NotifyIcon) barındırma: RetroBar / Cairo Shell'in kullandığı kütüphane (Apache-2.0) -->
+    <PackageReference Include="ManagedShell" Version="0.0.374" />
   </ItemGroup>
 
   <ItemGroup>

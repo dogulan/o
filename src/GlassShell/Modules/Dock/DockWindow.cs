@@ -33,6 +33,9 @@ public sealed class DockWindow : GlassWindow
     private readonly MediaService _media;
     private readonly AudioService _audio;
     private readonly SystemStatus _status;
+    private readonly TrayIconsService _trayIcons;
+    private TrayFlyout? _trayFlyout;
+    private Button _chevron = null!;
     private DockSettings _s;
 
     private readonly Border _shell;
@@ -68,8 +71,10 @@ public sealed class DockWindow : GlassWindow
     /// <summary>O an kullanılan gerçek yükseklik (DIP). Görev çubuğu şeridine sığmak için ayardan küçük olabilir.</summary>
     private double _h;
 
-    public DockWindow(WindowTracker tracker, MediaService media, AudioService audio, SystemStatus status, DockSettings settings)
+    public DockWindow(WindowTracker tracker, MediaService media, AudioService audio, SystemStatus status,
+                      TrayIconsService trayIcons, DockSettings settings)
     {
+        _trayIcons = trayIcons;
         _tracker = tracker;
         _media = media;
         _audio = audio;
@@ -130,7 +135,8 @@ public sealed class DockWindow : GlassWindow
         _sepTray = Separator();
         _row.Children.Add(_sepTray);
         var tray = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var chevron = Sized(TrayButton("", "Gizli simgeler", TaskbarController.OpenHiddenIcons));
+        _chevron = Sized(TrayButton("", "Gizli simgeler", ToggleTrayFlyout));
+        var chevron = _chevron;
         _netButton = Sized(TrayButton("", "Ağ", () => ShellNative.SendWinCombo(0x41 /*A*/)));
         _volButton = Sized(TrayButton(Glyph.Volume, "Ses", () => ShellNative.SendWinCombo(0x41)));
         _volButton.MouseWheel += OnVolumeWheel;
@@ -170,12 +176,13 @@ public sealed class DockWindow : GlassWindow
         SizeChanged += (_, _) => Reposition();
         Loaded += (_, _) =>
         {
-            _tracker.Refresh();
-            RebuildApps();
-            OnMediaChanged(_media.Current);
-            UpdateTray();
-            UpdateClock();
-            Reposition();
+            // Her adım ayrı korunur: bir alt sistemin hatası Dock'un yerleşmesini engellemesin.
+            Safe("yerleşim", Reposition);
+            Safe("pencereler", () => { _tracker.Refresh(); RebuildApps(); });
+            Safe("medya", () => OnMediaChanged(_media.Current));
+            Safe("tepsi", UpdateTray);
+            Safe("saat", UpdateClock);
+            Safe("yerleşim", Reposition);
         };
         Closed += (_, _) =>
         {
@@ -184,9 +191,16 @@ public sealed class DockWindow : GlassWindow
             _media.Changed -= OnMediaChanged;
             _status.Changed -= UpdateTray;
             _clockTimer.Stop();
+            _trayFlyout?.Close();
         };
 
         ApplyLayout(settings);
+    }
+
+    private static void Safe(string what, Action a)
+    {
+        try { a(); }
+        catch (Exception ex) { Log.Error($"Dock: {what} hatası", ex); }
     }
 
     // ==================================================================== görünüm
@@ -244,25 +258,7 @@ public sealed class DockWindow : GlassWindow
     }
 
     // ==================================================================== boyut ve konum
-    /// <summary>
-    /// Windows görev çubuğu gizliyken onun boşalttığı şerit (çalışma alanının altı) kullanılır;
-    /// Dock bu şeride sığacak yüksekliğe iner. Böylece Windows'un çalışma alanı hiç değişmez.
-    /// </summary>
-    private int BandPx(MonitorInfo m) => TaskbarController.IsHidden ? m.Bounds.Bottom - m.WorkArea.Bottom : 0;
-
-    private double ComputeHeight()
-    {
-        double h = Math.Clamp(_s.Height, 36, 80);
-        try
-        {
-            var m = Monitors.Get(_s.MonitorIndex);
-            double scale = Handle != IntPtr.Zero ? DpiScale : 1;
-            double band = BandPx(m) / scale;
-            if (band >= 32) h = Math.Min(h, band - 6); // şeritte üstte/altta 3'er px boşluk
-        }
-        catch { /* monitör bilgisi yoksa ayardaki değer */ }
-        return Math.Round(h);
-    }
+    private double ComputeHeight() => Math.Round(Math.Clamp(_s.Height, 36, 80));
 
     /// <summary>Tüm öğeleri verilen Dock yüksekliğine göre ölçekler.</summary>
     private void ApplySize(double h)
@@ -270,43 +266,60 @@ public sealed class DockWindow : GlassWindow
         _h = h;
         Height = h;
         _shell.CornerRadius = new CornerRadius(ShellRadius(h / 2));
-        double item = h - 6;                                    // düğme yüksekliği
-        double icon = Math.Min(_s.IconSize, item - 10);         // uygulama simgesi
+        double item = h - 8;                                    // düğme yüksekliği
+        double icon = IconSize;
         _startLogo.Width = _startLogo.Height = item;
-        foreach (var b in _sizedButtons) b.Height = Math.Min(34, item);
-        _mediaCover.Width = _mediaCover.Height = Math.Min(30, item - 6);
-        _mediaPlay.Width = _mediaPlay.Height = Math.Min(32, item - 2);
+        foreach (var b in _sizedButtons) b.Height = Math.Min(36, item);
+        _mediaCover.Width = _mediaCover.Height = Math.Min(32, item - 6);
+        _mediaPlay.Width = _mediaPlay.Height = Math.Min(34, item - 2);
         _clockButton.Height = item;
-        bool compact = item < 40; // Windows görev çubuğu şeridi (48 px) içinde
+        bool compact = item < 40;
         _time.FontSize = compact ? 12 : 13;
         _date.FontSize = compact ? 10.5 : 11;
         foreach (var b in _buttons.Values) b.Configure(icon, item, _s.Magnify);
     }
 
-    private double IconSize => Math.Min(_s.IconSize, _h - 16);
-    private double ItemHeight => _h - 6;
+    private double IconSize => Math.Min(_s.IconSize, _h - 18);
+    private double ItemHeight => _h - 8;
 
+    /// <summary>
+    /// Dock ekranın alt ortasında, alttan boşluklu yüzer. Windows görev çubuğu gizliyken ekranın
+    /// en altını, görünürken görev çubuğunun üstünü baz alır. Windows'un çalışma alanına dokunulmaz.
+    /// </summary>
     public void Reposition()
     {
         if (Handle == IntPtr.Zero || _suspended) return;
         var mon = Monitors.Get(_s.MonitorIndex);
-
-        // DPI veya görev çubuğu şeridi değiştiyse önce yüksekliği güncelle (SizeChanged tekrar buraya gelir)
-        double h = ComputeHeight();
-        if (Math.Abs(h - _h) > 0.5)
-        {
-            ApplySize(h);
-            return;
-        }
-
+        int tx = 0, ty = 0;
         PlaceOnMonitor(mon, (m, pw, ph) =>
         {
-            int x = m.Bounds.Left + (m.Bounds.Width - pw) / 2;
-            int band = BandPx(m);
-            if (band >= ph) return (x, m.WorkArea.Bottom + (band - ph) / 2); // görev çubuğunun yerinde
             int margin = (int)Math.Round(_s.BottomMargin * DpiScale);
-            return (x, m.WorkArea.Bottom - margin - ph);                      // pencerelerin üstünde yüzer
+            int bottom = TaskbarController.IsHidden ? m.Bounds.Bottom : m.WorkArea.Bottom;
+            tx = m.Bounds.Left + (m.Bounds.Width - pw) / 2;
+            ty = bottom - margin - ph;
+            return (tx, ty);
         });
+        Native.GetWindowRect(Handle, out var r);
+        if (r.Left != tx || r.Top != ty)
+            Log.Info($"Dock yerleşimi beklenenden farklı: hedef {tx},{ty}, gerçek {r.Left},{r.Top} {r.Width}x{r.Height}");
+        _trayFlyout?.Close();
+    }
+
+    private void ToggleTrayFlyout()
+    {
+        if (_trayFlyout is not null)
+        {
+            _trayFlyout.Close();
+            return;
+        }
+        var topLeft = _chevron.PointToScreen(new Point(0, 0));
+        var bottomRight = _chevron.PointToScreen(new Point(_chevron.ActualWidth, _chevron.ActualHeight));
+        // Panel Dock'un üst kenarına göre açılsın (düğmenin değil)
+        Native.GetWindowRect(Handle, out var dock);
+        var anchor = new Rect(topLeft.X, dock.Top, bottomRight.X - topLeft.X, dock.Height);
+        _trayFlyout = new TrayFlyout(_trayIcons);
+        _trayFlyout.Closed += (_, _) => _trayFlyout = null;
+        _trayFlyout.ShowAbove(anchor);
     }
 
     /// <summary>Explorer yeniden başladı: görev çubuğu yeniden oluştu (TaskbarController tekrar gizler).</summary>
@@ -597,6 +610,7 @@ public sealed class DockWindow : GlassWindow
         if (suspended)
         {
             _clockTimer.Stop();
+            _trayFlyout?.Close();
             Hide();
         }
         else

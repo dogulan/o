@@ -96,6 +96,7 @@ public static class Ui
     public static Button IconButton(string glyph, string tooltip, Action onClick, string style = "IconButton")
     {
         var b = new Button { Content = glyph, ToolTip = tooltip, Style = Style(style) };
+        System.Windows.Automation.AutomationProperties.SetName(b, tooltip);
         b.Click += (_, _) => onClick();
         return b;
     }

@@ -472,9 +472,9 @@ public sealed class SettingsWindow : Window
             rb.Checked += (_, _) => _settings.Update(x => x.Dock.TaskbarMode = m);
             tbPanel.Children.Add(rb);
         }
-        var tbNote = Ui.Text("Windows görev çubuğu gizlenir ve Dock tam onun yerine oturur. Windows'un ekran düzeni değişmez: " +
-                             "masaüstü simgeleri yerinde kalır, pencereler eskisi gibi aynı yerde biter, fare aşağı inince eski çubuk açılmaz. " +
-                             "Başlat, arama, görev görünümü, tepsi, bildirimler ve masaüstünü göster Dock'tan çalışır. " +
+        var tbNote = Ui.Text("Windows görev çubuğu tamamen gizlenir; fare aşağı inince de açılmaz. Windows'un ekran düzeni değişmez, " +
+                             "masaüstü simgeleri yerinde kalır. Başlat, arama, görev görünümü, tepsi simgeleri (kendi panelimizde), " +
+                             "bildirimler ve masaüstünü göster Dock'tan çalışır. " +
                              "GlassShell kapanınca, Acil Çıkış'ta (Ctrl+Alt+Shift+End) veya bir çökmeden sonraki ilk açılışta görev çubuğu geri gelir.", 12, null, "Glass.FgDim");
         tbNote.TextWrapping = TextWrapping.Wrap;
         p.Children.Add(Card(tb, tbNote));
@@ -502,9 +502,9 @@ public sealed class SettingsWindow : Window
 
         p.Children.Add(Section("Boyut"));
         p.Children.Add(Card(
-            Row("Yükseklik", "Görev çubuğunun yerindeyken Dock o şeride sığacak kadar küçülür.", ValueSlider(36, 72, d.Height, v => $"{v:0} px", v => _settings.Update(x => x.Dock.Height = Math.Round(v)))),
+            Row("Yükseklik", null, ValueSlider(36, 72, d.Height, v => $"{v:0} px", v => _settings.Update(x => x.Dock.Height = Math.Round(v)))),
             Row("Simge boyutu", null, ValueSlider(24, 44, d.IconSize, v => $"{v:0} px", v => _settings.Update(x => x.Dock.IconSize = Math.Round(v)))),
-            Row("Alttan boşluk", "Yalnızca Windows görev çubuğu kaldığında (Dock yüzerken).", ValueSlider(0, 30, d.BottomMargin, v => $"{v:0} px", v => _settings.Update(x => x.Dock.BottomMargin = Math.Round(v))))
+            Row("Alttan boşluk", "Dock'un ekranın altından yüksekliği.", ValueSlider(0, 30, d.BottomMargin, v => $"{v:0} px", v => _settings.Update(x => x.Dock.BottomMargin = Math.Round(v))))
         ));
 
         p.Children.Add(Section("Sabitlenmiş uygulamalar"));

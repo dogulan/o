@@ -14,6 +14,7 @@ public sealed class DockModule : IModule
     private readonly AudioService _audio;
     private readonly SystemStatus _status;
     private readonly WindowTracker _tracker = new();
+    private readonly TrayIconsService _trayIcons = new();
     private DockWindow? _window;
 
     public DockModule(MediaService media, AudioService audio, SystemStatus status)
@@ -48,12 +49,15 @@ public sealed class DockModule : IModule
         _status.Start();
         _tracker.SetPaused(false);
         TaskbarController.Apply(s.TaskbarMode);
-        _window = new DockWindow(_tracker, _media, _audio, _status, s);
+        _trayIcons.Start(); // tepsi simgeleri artık bize gelir (Windows görev çubuğu gerekmez)
+        _window = new DockWindow(_tracker, _media, _audio, _status, _trayIcons, s);
         _window.Show();
     }
 
     public void Stop()
     {
+        // Sıra önemli: önce tepsiyi kapat (uygulamalar simgelerini Explorer'a geri ekler), sonra görev çubuğunu göster
+        _trayIcons.Dispose();
         TaskbarController.Restore();
         _window?.Close();
         _window = null;
@@ -64,12 +68,14 @@ public sealed class DockModule : IModule
     public void Suspend()
     {
         _tracker.SetPaused(true);
+        _trayIcons.SetSuspended(true);
         _window?.SetSuspended(true);
     }
 
     public void Resume()
     {
         _tracker.SetPaused(false);
+        _trayIcons.SetSuspended(false);
         _window?.SetSuspended(false);
     }
 
@@ -86,7 +92,7 @@ public sealed class DockModule : IModule
     {
         if (_window is null) return;
         _window.Close();
-        _window = new DockWindow(_tracker, _media, _audio, _status, App.Settings.Current.Dock);
+        _window = new DockWindow(_tracker, _media, _audio, _status, _trayIcons, App.Settings.Current.Dock);
         _window.Show();
         if (App.Instance.Guard.IsSuspended) _window.SetSuspended(true);
     }

@@ -17,5 +17,5 @@ jobs:
       - name: Yayınla
         run: dotnet publish src/GlassShell/GlassShell.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o out/GlassShell
       - name: Uygulamayı çalıştır ve ölç
-        shell: pwsh
-        run: ./tools/smoke-test.ps1 -Exe out/GlassShell/GlassShell.exe
+        shell: powershell
+        run: .\tools\smoke-test.ps1 -Exe out\GlassShell\GlassShell.exe

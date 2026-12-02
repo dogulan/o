@@ -27,9 +27,6 @@ public static class TaskbarController
     private static string StateFile => Path.Combine(SettingsService.Folder, "taskbar-state.json");
 
     private static TaskbarMode _mode = TaskbarMode.Untouched;
-    private static bool _peeking;
-    private static DispatcherTimer? _peekTimer;
-    private static int _peekIdleTicks;
 
     // "Tamamen gizle": Explorer görev çubuğunu tekrar gösterirse anında yakalayıp gizlemek için
     // yalnızca explorer.exe'nin "pencere gösterildi" olaylarını dinleyen kanca (olay tabanlı, yoklama yok).
@@ -58,7 +55,7 @@ public static class TaskbarController
             }
 
             _mode = TaskbarMode.Hidden; // eski "AutoHide" değeri de gizle olarak ele alınır
-            SetTraysVisible(_peeking);
+            SetTraysVisible(false);
             InstallShowHook();
         }
         catch (Exception ex)
@@ -72,7 +69,6 @@ public static class TaskbarController
     {
         _mode = TaskbarMode.Untouched;
         RemoveShowHook();
-        StopPeek();
         try
         {
             if (!File.Exists(StateFile)) return;
@@ -82,6 +78,9 @@ public static class TaskbarController
             bool original = saved?.OriginalAutoHide ?? false;
             if (IsAutoHide() != original) SetAutoHide(original);
             File.Delete(StateFile);
+            // Uygulamalardan tepsi simgelerini Explorer'a yeniden eklemelerini iste (GlassShell'in
+            // tepsisi düzgün kapanmadıysa simgeler kaybolmasın).
+            Native.PostMessage(new IntPtr(0xFFFF) /*HWND_BROADCAST*/, (int)Native.RegisterWindowMessage("TaskbarCreated"), IntPtr.Zero, IntPtr.Zero);
             Log.Info("Görev çubuğu orijinal hâline döndürüldü");
         }
         catch (Exception ex)
@@ -97,8 +96,8 @@ public static class TaskbarController
     /// </summary>
     public static void Enforce()
     {
-        if (_mode != TaskbarMode.Hidden || _peeking) return;
-        IntPtr tray = ShellNative.FindWindow("Shell_TrayWnd", null);
+        if (_mode != TaskbarMode.Hidden) return;
+        IntPtr tray = ExplorerTray();
         if (tray != IntPtr.Zero && Native.IsWindowVisible(tray)) SetTraysVisible(false);
     }
 
@@ -108,7 +107,7 @@ public static class TaskbarController
     /// <summary>Masaüstü (simgeler ve görev çubuğu) yüklendi mi? Oturum açılışında beklemek için.</summary>
     public static bool IsShellReady()
     {
-        if (ShellNative.FindWindow("Shell_TrayWnd", null) == IntPtr.Zero) return false;
+        if (ExplorerTray() == IntPtr.Zero) return false;
         IntPtr defView = ShellNative.FindWindowEx(ShellNative.FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null);
         IntPtr w = IntPtr.Zero;
         while (defView == IntPtr.Zero && (w = ShellNative.FindWindowEx(IntPtr.Zero, w, "WorkerW", null)) != IntPtr.Zero)
@@ -122,53 +121,10 @@ public static class TaskbarController
         if (_mode != TaskbarMode.Untouched) Apply(_mode);
     }
 
-    /// <summary>
-    /// Gizli simgeler (tepsi taşma menüsü): Win+B tepsi okunu seçer, Enter açar.
-    /// Gizli modda görev çubuğu bu süre için görünür olur, kullanıcı işini bitirince tekrar gizlenir.
-    /// </summary>
-    public static void OpenHiddenIcons()
-    {
-        if (_mode == TaskbarMode.Hidden)
-        {
-            _peeking = true;
-            SetTraysVisible(true);
-            _peekIdleTicks = 0;
-            _peekTimer ??= CreatePeekTimer();
-            _peekTimer.Start();
-        }
-        ShellNative.SendWinCombo(0x42 /*B*/);
-        var enter = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
-        enter.Tick += (_, _) => { enter.Stop(); ShellNative.SendKey(ShellNative.VK_RETURN); };
-        enter.Start();
-    }
-
-    private static DispatcherTimer CreatePeekTimer()
-    {
-        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
-        t.Tick += (_, _) =>
-        {
-            // Odak tepsi / taşma penceresinden ayrıldıysa (iki ölçüm üst üste) tekrar gizle
-            string cls = Native.GetClassName(Native.GetForegroundWindow());
-            bool trayRelated = cls is "Shell_TrayWnd" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland"
-                or "XamlExplorerHostIslandWindow" or "Windows.UI.Core.CoreWindow";
-            _peekIdleTicks = trayRelated ? 0 : _peekIdleTicks + 1;
-            if (_peekIdleTicks >= 2) StopPeek();
-        };
-        return t;
-    }
-
-    private static void StopPeek()
-    {
-        _peekTimer?.Stop();
-        if (!_peeking) return;
-        _peeking = false;
-        if (_mode == TaskbarMode.Hidden) SetTraysVisible(false);
-    }
-
     private static void InstallShowHook()
     {
         RemoveShowHook(); // Explorer yeniden başladıysa PID değişmiştir
-        IntPtr tray = ShellNative.FindWindow("Shell_TrayWnd", null);
+        IntPtr tray = ExplorerTray();
         if (tray == IntPtr.Zero) return;
         Native.GetWindowThreadProcessId(tray, out uint pid);
         _showHook = Native.SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, IntPtr.Zero, ShowHookProc, pid, 0, Native.WINEVENT_OUTOFCONTEXT);
@@ -183,7 +139,7 @@ public static class TaskbarController
 
     private static void OnExplorerWindowShown(IntPtr hook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
     {
-        if (idObject != 0 || _mode != TaskbarMode.Hidden || _peeking) return;
+        if (idObject != 0 || _mode != TaskbarMode.Hidden) return;
         string cls = Native.GetClassName(hwnd);
         if (cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
             ShellNative.ShowWindow(hwnd, ShellNative.SW_HIDE);
@@ -192,13 +148,13 @@ public static class TaskbarController
     // ---------------------------------------------------------------- alt seviye
     private static bool IsAutoHide()
     {
-        var d = ShellNative.NewAppBarData(ShellNative.FindWindow("Shell_TrayWnd", null));
+        var d = ShellNative.NewAppBarData(ExplorerTray());
         return ((long)ShellNative.SHAppBarMessage(ShellNative.ABM_GETSTATE, ref d).ToUInt64() & ShellNative.ABS_AUTOHIDE) != 0;
     }
 
     private static void SetAutoHide(bool on)
     {
-        var d = ShellNative.NewAppBarData(ShellNative.FindWindow("Shell_TrayWnd", null));
+        var d = ShellNative.NewAppBarData(ExplorerTray());
         d.lParam = new IntPtr(on ? ShellNative.ABS_AUTOHIDE : ShellNative.ABS_ALWAYSONTOP);
         ShellNative.SHAppBarMessage(ShellNative.ABM_SETSTATE, ref d);
     }
@@ -209,9 +165,27 @@ public static class TaskbarController
             ShellNative.ShowWindow(h, visible ? ShellNative.SW_SHOWNA : ShellNative.SW_HIDE);
     }
 
+    /// <summary>
+    /// Explorer'ın görev çubuğu penceresi. Dikkat: GlassShell'in tepsi servisi de "Shell_TrayWnd"
+    /// sınıfında bir pencere açar (uygulamaların tepsi simgelerini almak için); onu atla.
+    /// </summary>
+    public static IntPtr ExplorerTray()
+    {
+        IntPtr h = IntPtr.Zero, fallback = IntPtr.Zero;
+        while ((h = ShellNative.FindWindowEx(IntPtr.Zero, h, "Shell_TrayWnd", null)) != IntPtr.Zero)
+        {
+            Native.GetWindowThreadProcessId(h, out uint pid);
+            if (pid == (uint)Environment.ProcessId) continue;
+            string path = ShellNative.GetProcessPath(pid) ?? "";
+            if (path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase)) return h;
+            if (fallback == IntPtr.Zero && !path.EndsWith(@"\GlassShell.exe", StringComparison.OrdinalIgnoreCase)) fallback = h;
+        }
+        return fallback;
+    }
+
     private static IEnumerable<IntPtr> TrayWindows()
     {
-        IntPtr main = ShellNative.FindWindow("Shell_TrayWnd", null);
+        IntPtr main = ExplorerTray();
         if (main != IntPtr.Zero) yield return main;
         IntPtr h = IntPtr.Zero;
         while ((h = ShellNative.FindWindowEx(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)

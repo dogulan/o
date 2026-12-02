@@ -49,6 +49,7 @@ public sealed class DockAppButton : Button
         _magnify = magnify;
         Style = Ui.Style("DockItem");
         ToolTip = app.Name;
+        System.Windows.Automation.AutomationProperties.SetName(this, app.Name);
 
         _image = new Image
         {
