@@ -114,12 +114,14 @@ internal static class IconService
         catch (Exception e) { Log.Error("Dosya ikonu", e); }
     }
 
+    private static readonly object BlankGate = new();
     private static byte[]? _blank;
 
     /// <summary>Windows'un "bilinmeyen dosya" ikonu mu?</summary>
     private static bool IsBlankDocument(string parsingName)
     {
         static byte[]? Hash(string name) => Extract(name, 48).Bitmap is { } b ? System.Security.Cryptography.SHA256.HashData(Glass.Pixels(b, out _, out _)) : null;
+        lock (BlankGate) // ikonlar paralel yüklenir; deneme dosyasını tek iş parçacığı yazsın
         if (_blank == null)
         {
             var probe = Path.Combine(AppPaths.Data, "bos.macmodeikon");
