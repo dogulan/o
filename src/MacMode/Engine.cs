@@ -38,8 +38,6 @@ internal sealed class Engine
     private SpotlightWindow? _spotlight;
     private SettingsWindow? _settingsWindow;
     private string? _spotlightHotkey;
-    private RECT? _workArea;
-    private DateTime _workAreaSet;
 
     public Engine(Settings settings)
     {
@@ -75,7 +73,7 @@ internal sealed class Engine
             main.Progress(0.15);
         }
 
-        SystemState.Begin(Settings, PrimaryOnly);
+        SystemState.Begin(Settings);
         _systemChanged = true;
         StartWatchdog();
         main?.Progress(0.3);
@@ -108,6 +106,7 @@ internal sealed class Engine
             windows.ForEach(w => w.Close());
         }
         if (_stopping) return;
+        Tracker.Sync(); // açılış ekranı odağı bıraktı: öndeki uygulamayı bul
         MeasureWindows();
         TrimSoon();
         Program.Ready.Set();
@@ -120,6 +119,7 @@ internal sealed class Engine
         _layout = Timer(1500, () =>
         {
             _layout!.Stop();
+            if (Tracker.Active == IntPtr.Zero) Tracker.Sync();
             Log.Try("Pencere ölçümü", () => SystemState.Update(WindowLayout.Measure));
         });
         _layout.Start();
@@ -218,7 +218,6 @@ internal sealed class Engine
         {
             var bar = new MenuBarWindow(m, this);
             bar.ExplorerRestarted += OnExplorerRestarted;
-            bar.WorkAreaChanged += KeepWorkArea;
             bar.AppBarMoved += () => _reserved.ForEach(r => r.Reposition());
             _bars.Add(bar);
             Reserve(bar.Hwnd, 1, m, m.Px(MenuBarWindow.BarHeight));
@@ -235,24 +234,14 @@ internal sealed class Engine
         foreach (var d in _docks) if (d.Device != _fullscreen) d.Show();
     }
 
+    /// <summary>
+    /// Ekran kenarında yer ayırır. Yalnızca ana ekran kipinde görev çubukları "otomatik gizle"ye alınamaz (bu ayar
+    /// ikinci ekrandaki çubuğu da gizlerdi); gizlenen ana çubuğun hâlâ ayırdığı yer Dock'un payından düşülür.
+    /// </summary>
     private void Reserve(IntPtr hwnd, uint edge, MonitorInfo m, int size)
     {
-        if (!PrimaryOnly) { _reserved.Add(new AppBar(hwnd, edge, m.Bounds, size)); return; }
-        // Yalnızca ana ekran kipinde diğer görev çubukları yerinde kalır; bu yüzden AppBar yerine
-        // yalnızca birincil ekranın çalışma alanı ayarlanır.
-        _workArea ??= m.Bounds;
-        var r = _workArea.Value;
-        if (edge == 1) r.Top = m.Bounds.Top + size; else r.Bottom = m.Bounds.Bottom - size;
-        _workArea = r;
-        Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref r, 2);
-    }
-
-    /// <summary>Yalnızca ana ekran kipi: Explorer çalışma alanını kendi görev çubuğuna göre geri aldıysa yeniden ayarlar.</summary>
-    private void KeepWorkArea()
-    {
-        if (_workArea is not { } r || _stopping || Monitors.Primary().Work.SameAs(r) || (DateTime.UtcNow - _workAreaSet).TotalSeconds < 2) return;
-        _workAreaSet = DateTime.UtcNow; // Explorer ile çekişmeye girme
-        Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref r, 2);
+        if (PrimaryOnly && edge == 3) size -= Taskbar.ReservedBottom(m.Bounds);
+        if (size > 0) _reserved.Add(new AppBar(hwnd, edge, m.Bounds, size));
     }
 
     private void TearDownShell()
@@ -260,7 +249,6 @@ internal sealed class Engine
         Popover.CloseCurrent();
         _reserved.ForEach(r => r.Dispose());
         _reserved.Clear();
-        _workArea = null;
         _launchpad?.Close();
         _spotlight?.Close();
         _lights?.Close();

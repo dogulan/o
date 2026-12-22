@@ -28,6 +28,13 @@ internal static class Taskbar
 
     public static int GetState() { var d = Data(); return (int)Native.SHAppBarMessage(4, ref d); }
 
+    /// <summary>Ana görev çubuğunun ekranın altında ayırdığı yükseklik (gizliyken de ayrılı kalır).</summary>
+    public static int ReservedBottom(RECT screen)
+    {
+        if ((GetState() & AutoHide) != 0 || !Native.GetWindowRect(Native.FindWindow("Shell_TrayWnd", null), out var r)) return 0;
+        return r.Bottom >= screen.Bottom && r.Top > screen.Top + screen.Height / 2 ? screen.Bottom - r.Top : 0;
+    }
+
     public static void SetState(int state) { var d = Data(); d.lParam = state; Native.SHAppBarMessage(10, ref d); }
 
     public static void Hide(bool secondary)

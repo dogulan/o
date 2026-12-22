@@ -95,6 +95,15 @@ internal sealed class WindowTracker : IDisposable
         ActiveChanged?.Invoke();
     }
 
+    /// <summary>Etkin uygulamayı olaylara bakmadan yeniden belirler; öndeki pencere bizimse en son kullanılan uygulama seçilir.</summary>
+    public void Sync()
+    {
+        var h = Native.GetForegroundWindow();
+        Native.GetWindowThreadProcessId(h, out var pid);
+        if (h == IntPtr.Zero || pid == _own) h = Windows.FirstOrDefault(w => !Native.IsIconic(w.Hwnd))?.Hwnd ?? IntPtr.Zero;
+        if (h != IntPtr.Zero && h != Active) SetActive(h);
+    }
+
     public static bool IsDesktop(IntPtr h) => h == Native.GetShellWindow() || h == Native.GetDesktopWindow() || Native.ClassName(h) is "Progman" or "WorkerW";
 
     /// <summary>Alt+Tab, görev çubuğu, Başlat gibi geçici kabuk yüzeyleri "etkin uygulama" sayılmaz.</summary>

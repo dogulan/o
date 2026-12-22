@@ -8,8 +8,6 @@ public sealed class SessionSnapshot
     /// <summary>Oturumu başlatan süreç; bekçi yalnızca kendi izlediği oturumu geri alır.</summary>
     public int OwnerPid { get; set; }
     public int TaskbarState { get; set; }
-    /// <summary>Çalışma alanı elle ayarlandıysa (yalnızca ana ekran kipi) önceki değeri: sol, üst, sağ, alt.</summary>
-    public int[]? WorkArea { get; set; }
     /// <summary>true ise Mac Mode imleçleri değiştirmiştir.</summary>
     public bool Cursors { get; set; }
     public List<WindowMove> Windows { get; set; } = [];

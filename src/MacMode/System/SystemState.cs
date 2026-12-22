@@ -18,17 +18,12 @@ internal static class SystemState
 
     public static bool Pending => File.Exists(AppPaths.Session);
 
-    public static SessionSnapshot Begin(Settings settings, bool manualWorkArea)
+    public static SessionSnapshot Begin(Settings settings)
     {
         using var _ = Lock();
         if (Pending) RestoreCore(null); // önceki oturum çökmüş: değiştirilmiş hâli "özgün" sanma
 
         var snap = new SessionSnapshot { OwnerPid = Environment.ProcessId, TaskbarState = Taskbar.GetState(), Windows = WindowLayout.Capture() };
-        if (manualWorkArea)
-        {
-            var w = Monitors.Primary().Work;
-            snap.WorkArea = [w.Left, w.Top, w.Right, w.Bottom];
-        }
         if (settings.ChangeWallpaper) WallpaperController.Capture(snap);
         if (settings.SystemSounds) SoundController.Capture(snap);
         snap.Cursors = settings.ChangeCursors;
@@ -79,8 +74,6 @@ internal static class SystemState
         Log.Try("Görev çubuğu durumu", () => { if (snap != null) Taskbar.SetState(snap.TaskbarState); });
         Log.Try("Görev çubuğu", Taskbar.Show);
         Log.Try("İmleçler", () => { if (snap?.Cursors != false) CursorController.Restore(); });
-        if (snap?.WorkArea is { Length: 4 } a)
-            Log.Try("Çalışma alanı", () => { var r = new RECT(a[0], a[1], a[2], a[3]); Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref r, 2); });
         if (snap != null) Log.Try("Pencere konumları", () => WindowLayout.Restore(snap.Windows, snap.ReservedPixels));
         if (snap?.Wallpaper is { } w) Log.Try("Duvar kağıdı", () => WallpaperController.Restore(w));
         foreach (var r in snap?.Registry ?? []) Log.Try("Kayıt: " + r.Key, () => RegistryBackup.Restore(r));

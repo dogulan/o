@@ -101,6 +101,8 @@ function Find-Ui([string]$Name) {
   }
   throw "Arayüzde bulunamadı: $Name"
 }
+# Fareyi boş alana çekip Dock'un küçülmesini bekler; büyümüş Dock'ta ikon yerleri fareyle birlikte kayar
+function Find-Dock([string]$Name) { [V]::Move([int]($SW/2), 300); Start-Sleep -Milliseconds 700; Find-Ui $Name }
 function Click-Ui([string]$Name) { $p = Find-Ui $Name; [V]::Click($p[0], $p[1]) }
 function Mac { Get-Process MacMode -EA 0 }
 function Start-Mac([string[]]$A = @("--start")) {
@@ -123,6 +125,9 @@ function Compare-Restored([string]$How) {
 }
 
 try {
+  $docs = [Environment]::GetFolderPath("MyDocuments"); New-Item -ItemType Directory -Force $docs | Out-Null
+  $doc = Join-Path $docs "Bütçe 2027.txt"; "deneme" | Set-Content $doc
+  Set-Service WSearch -StartupType Manual -EA 0; Start-Service WSearch -EA 0; Write-Host "Windows Search hizmeti: $((Get-Service WSearch -EA 0).Status)"
   $probe = Start-Process notepad -PassThru; Start-Sleep 3
   $probeWnd = (Get-Process notepad -EA 0 | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
   [void][V]::MoveWindow($probeWnd, 60, 0, 620, 420, $true); Start-Sleep 1
@@ -150,20 +155,24 @@ try {
   $p = Find-Ui "Düzenle"; [V]::Move($p[0], $p[1]); Start-Sleep 1; Shot "tur-2-duzenle-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
   Click-Ui "Kontrol Merkezi"; Start-Sleep 1; Shot "tur-3-kontrol-merkezi"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
   $p = Find-Ui "Apple menüsü"; [V]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 600; [V]::Click($p[0] + 50, 52); Start-Sleep 5; Shot "tur-4-bu-mac-hakkinda"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
-  $p = Find-Ui "Çöp Sepeti"; [V]::Right($p[0], $p[1]); Start-Sleep 1; Shot "tur-5a-cop-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
-  $p = Find-Ui "Launchpad"; [V]::Move($p[0], $p[1]); Start-Sleep -Milliseconds 700; Shot "tur-5-dock"
+  $p = Find-Dock "Çöp Sepeti"; [V]::Right($p[0], $p[1]); Start-Sleep 1; Shot "tur-5a-cop-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
+  $p = Find-Dock "Launchpad"; [V]::Move($p[0], $p[1]); Start-Sleep -Milliseconds 700; Shot "tur-5-dock"
   [V]::Click($p[0], $p[1]); Start-Sleep 3; Shot "tur-6-launchpad"; [V]::Keys(0x1B); Start-Sleep 1
-  $p = Find-Ui "Çöp Sepeti"; [V]::Right($p[0], $p[1]); Start-Sleep 1; Shot "tur-7-dock-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
+  $p = Find-Dock "Çöp Sepeti"; [V]::Right($p[0], $p[1]); Start-Sleep 1; Shot "tur-7-dock-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
   [void][V]::MoveWindow($probeWnd, 160, 140, 620, 420, $true); [void][V]::SetForegroundWindow($probeWnd); Start-Sleep 1; Shot "tur-8-trafik-isiklari"
   [V]::Keys(0x12, 0x20); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("not"); Start-Sleep 2; Shot "tur-9-spotlight"
-  [System.Windows.Forms.SendKeys]::SendWait("^a"); [System.Windows.Forms.SendKeys]::SendWait("hosts"); Start-Sleep 2; Shot "tur-10-spotlight-dosya"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 200; [V]::Keys(0x1B); Start-Sleep 1
+  [System.Windows.Forms.SendKeys]::SendWait("^a"); [System.Windows.Forms.SendKeys]::SendWait("butce"); Start-Sleep 2; Shot "tur-10-spotlight-dosya"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 200; [V]::Keys(0x1B); Start-Sleep 1
   Click-Ui "Apple menüsü"; Start-Sleep -Milliseconds 800; Click-Ui "Mac Mode Ayarları…"; Start-Sleep 2; Shot "tur-11-ayarlar"
   Click-Ui "Duvar Kağıdı"; Start-Sleep 1; Click-Ui "Mavi Dalga"; Start-Sleep 3; Shot "tur-12-mavi-dalga"; [V]::Keys(0x1B); Start-Sleep 5
   Ram "tur sonrası"
 
   Write-Host "1c) Oyun kipi"
   $seen = [V]::Visible($Main.Id)
-  $game = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = [System.Windows.Forms.Form]::new(); $f.Text = "Oyun"; $f.FormBorderStyle = "None"; $f.BackColor = "DarkGreen"; $f.StartPosition = "Manual"; $f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.Add_Shown({ $f.Activate() }); $f.ShowDialog()'
+  # CreateNoWindow: -WindowStyle Hidden kullanılsaydı form da gizli açılırdı
+  $si = [System.Diagnostics.ProcessStartInfo]::new("pwsh"); $si.CreateNoWindow = $true; $si.UseShellExecute = $false
+  $si.ArgumentList.Add("-NoProfile"); $si.ArgumentList.Add("-Command")
+  $si.ArgumentList.Add('Add-Type -AssemblyName System.Windows.Forms; $f = [System.Windows.Forms.Form]::new(); $f.Text = "Oyun"; $f.FormBorderStyle = "None"; $f.BackColor = "DarkGreen"; $f.StartPosition = "Manual"; $f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.Add_Shown({ $f.Activate() }); $f.ShowDialog()')
+  [V]::Keys(0x12); $game = [System.Diagnostics.Process]::Start($si)
   Start-Sleep 6; Shot "oyun-1-tam-ekran"
   Check "Tam ekranda katman gizli" ([V]::Visible($Main.Id) -eq 0) "($seen -> $([V]::Visible($Main.Id)) pencere)"
   $p = $proc; $p.Refresh(); $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p.Refresh()
@@ -186,13 +195,14 @@ try {
   $keep -replace '"Monitors": "All"', '"Monitors": "Primary"' | Set-Content $file
   [void](Start-Mac @("--start", "--no-boot")); Start-Sleep 3; $on = State; Shot "4-ana-ekran-kipi"
   Check "Görev çubuğu gizli" (-not $on.TaskbarVisible)
-  Check "Çalışma alanı ayarlandı" ($on.WorkArea -like "{X=0,Y=28,*") $on.WorkArea
+  Check "Çalışma alanı ayarlandı" ($on.WorkArea -like "{X=0,Y=28,*Height=$($SH - 28 - 76)}") $on.WorkArea
   Start-Process $Exe; $t = Wait-Gone # ikinci çift tık = Windows'a dön
   Check "İkinci çift tık kapattı" ($t -lt 3000) "$t ms"; Compare-Restored "Ana ekran"; Set-Content $file $keep
 }
 catch { $script:Failed++; Write-Host "::error::$_" }
 finally {
   Get-Process notepad -EA 0 | Stop-Process -Force
+  if ($doc) { Remove-Item $doc -EA 0 }
   if (Mac) { Shot "hata"; & $Exe --exit; [void](Wait-Gone); Stop-Process -Name MacMode -Force -EA 0; & $Exe --restore }
   if (Test-Path $LogFile) { Copy-Item $LogFile "$Shots\log.txt"; Write-Host "--- log.txt"; Get-Content $LogFile | Select-Object -Last 60 | Write-Host }
 }

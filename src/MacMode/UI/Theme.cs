@@ -28,7 +28,7 @@ internal static class Theme
     public static Brush Text => Dark ? B(0xF2FFFFFF) : B(0xE6000000);
     public static Brush SubText => Dark ? B(0xA6FFFFFF) : B(0x99000000);
     public static Brush Disabled => Dark ? B(0x4DFFFFFF) : B(0x42000000);
-    public static Brush PanelTint => Dark ? B(0xB01E1E22) : B(0xB8F4F4F6);
+    public static Brush PanelTint => Dark ? B(0xB01E1E22) : B(0xCCF4F4F6);
     public static Brush PanelSolid => Dark ? B(0xFF242428) : B(0xFFF2F2F4);
     public static Brush Card => Dark ? B(0x24FFFFFF) : B(0x8CFFFFFF);
     public static Brush CardHover => Dark ? B(0x38FFFFFF) : B(0xC8FFFFFF);

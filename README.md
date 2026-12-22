@@ -62,7 +62,7 @@ Tercihler: Apple menüsü → **Mac Mode Ayarları…**
 
 ## Nasıl iz bırakmıyor
 
-1. Bir şey değiştirilmeden **önce** özgün durum `%LOCALAPPDATA%\MacMode\session.json` dosyasına yazılır: görev çubuğu, duvar kağıdı, ses şeması, çalışma alanı ve pencere konumları.
+1. Bir şey değiştirilmeden **önce** özgün durum `%LOCALAPPDATA%\MacMode\session.json` dosyasına yazılır: görev çubuğu, duvar kağıdı, ses şeması ve pencere konumları.
 2. İmleçler yalnızca oturum için değişir. Kayıt defterindeki imleç şemasına hiç dokunulmaz.
 3. Küçük bir bekçi süreç ana uygulamayı izler. Uygulama çökerse ya da Görev Yöneticisi'nden kapatılırsa Windows'u o geri getirir.
 4. Elektrik kesilirse sonraki oturum açılışında tek seferlik (`RunOnce`) geri yükleme çalışır.
