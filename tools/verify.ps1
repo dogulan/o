@@ -42,6 +42,8 @@ public static class V {
   // İki görüntü arasında gözle ayırt edilir biçimde farklı piksellerin yüzdesi (BGRA)
   public static double Diff(byte[] a, byte[] b) { int n = 0; for (int i = 0; i < a.Length; i += 4) if (Math.Abs(a[i]-b[i]) > 24 || Math.Abs(a[i+1]-b[i+1]) > 24 || Math.Abs(a[i+2]-b[i+2]) > 24) n++; return 400.0 * n / a.Length; }
   [DllImport("user32")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32")] public static extern bool IsHungAppWindow(IntPtr h);
+  public static int Cloaked(IntPtr h) { int c; DwmInt(h, 14, out c, 4); return c; }
   [DllImport("user32")] public static extern bool IsZoomed(IntPtr h);
   [DllImport("user32")] public static extern bool IsWindow(IntPtr h);
   [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
@@ -258,10 +260,11 @@ try {
     [void][V]::Front($w); Start-Sleep -Milliseconds 900
     $o = [V]::Buttons($w); $f = [V]::Frame($w); $b = [V]::Frame($o)
     Check "Mac düğmeleri: $([V]::Text($w)) [$([V]::Class($w))]" ($o -ne 0 -and -not [V]::Topmost($o)) "pencere $($f.l),$($f.t),$($f.r),$($f.b) örtü $($b.l),$($b.t),$($b.r),$($b.b) öndeki: $([V]::GetForegroundWindow() -eq $w)"
-    Shot ("dugme-2-" + [V]::Class($w)).Replace(".", "")
+    Shot ("dugme-2-" + [V]::Class($w)).Replace(".", "").Replace("#", "")
   }
   $third = Start-Process notepad -PassThru; Start-Sleep 2; $third.Refresh(); $tw = $third.MainWindowHandle
-  [void][V]::MoveWindow($tw, 300, 160, 560, 380, $true); [void][V]::Front($tw); Start-Sleep 1
+  [void][V]::MoveWindow($tw, 300, 160, 560, 380, $true); $front = [V]::Front($tw); Start-Sleep 1; Shot "dugme-2b-ucuncu"
+  Write-Host "  Üçüncü pencere: öndeki $front, donmuş $([V]::IsHungAppWindow($tw)), simge $([V]::IsIconic($tw)), örtülü $([V]::Cloaked($tw)), $([V]::Order($tw))"
   $f = [V]::Frame($tw); [V]::Drag($f.l + 280, $f.t + 15, 90, 60); Start-Sleep -Milliseconds 500; $n = [V]::Frame($tw)
   Check "Başlıktan sürükleme" (($n.l - $f.l) -eq 90 -and ($n.t - $f.t) -eq 60) "$($n.l - $f.l),$($n.t - $f.t)"
   $p = Light $tw 2; [V]::Move($p[0], $p[1]); Start-Sleep -Milliseconds 300; Shot "dugme-3-uzerinde"; Start-Sleep 1; Shot "dugme-4-yerlestirme-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400

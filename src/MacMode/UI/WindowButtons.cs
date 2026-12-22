@@ -81,6 +81,7 @@ internal sealed class WindowButtons : IDisposable
     /// <summary>Tüm pencereleri tarar: yenilere örtü koyar, kapananlarınkini kaldırır.</summary>
     public void Sync(IntPtr active)
     {
+        var start = Environment.TickCount64;
         SetActive(active);
         var seen = new HashSet<IntPtr>();
         Native.EnumWindows((h, _) => { if (Eligible(h)) seen.Add(h); return true; }, IntPtr.Zero);
@@ -90,6 +91,7 @@ internal sealed class WindowButtons : IDisposable
         foreach (var h in seen) { var known = _byTarget.ContainsKey(h); Update(h); fresh |= !known; }
         foreach (var o in _byTarget.Values) if (o.Shown && Sample(o)) Paint(o);
         if (fresh) Settle(steps: SettleMs.Length);
+        if (Environment.TickCount64 - start is var ms && ms > 250) Log.Info($"Pencere düğmeleri yavaş güncellendi: {ms} ms, {seen.Count} pencere");
     }
 
     /// <summary>Tek pencere taşındı, boyutlandı ya da adı değişti.</summary>
@@ -164,10 +166,12 @@ internal sealed class WindowButtons : IDisposable
             var tries = _unknown.GetValueOrDefault(h);
             if (o == null && tries >= 4) return;
             var standard = CaptionBottom(h, frame) is var c && c >= 20 * m.Scale;
-            var buttons = CaptionScan.Find((x, y) => Hit(h, frame.Left + x, frame.Top + y), frame.Width, m.Scale) ?? CaptionScan.Find(ChildHit(h, frame, m.Scale), frame.Width, m.Scale);
-            if (standard) buttons = new(buttons?.FromRight ?? (int)(((style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) != 0 ? 3 : 1) * 47 * m.Scale), (int)Math.Min(c, CaptionHeight * m.Scale));
-            // Windows'un kendi başlık bileşeni: düğmeler hep 46 × 32'dir, sorulara yanıt vermese de yeri bellidir
-            if (buttons == null && Native.ClassName(h) is ("CabinetWClass" or "ApplicationFrameWindow" or "WinUIDesktopWin32WindowClass")) buttons = new((int)(3 * 46 * m.Scale) + 1, (int)(32 * m.Scale));
+            // Yalnızca başlığını kendi çizen, tanımadığımız uygulamalara sorulur: arka planda uyutulmuş bir UWP
+            // uygulaması (Ayarlar gibi) yanıt vermez, arayüzü bekletir.
+            CaptionButtons? buttons = standard ? new(0, (int)Math.Min(c, CaptionHeight * m.Scale))
+                : Native.ClassName(h) is "CabinetWClass" or "ApplicationFrameWindow" or "WinUIDesktopWin32WindowClass"
+                    ? new((int)(3 * 46 * m.Scale) + 1, (int)(32 * m.Scale)) // Windows'un kendi başlık bileşeni: düğmeler hep 46 × 32
+                    : Scan(h, frame, m.Scale);
             if (buttons is not { } b)
             {
                 _unknown[h] = tries + 1;
@@ -243,26 +247,38 @@ internal sealed class WindowButtons : IDisposable
         return Native.ClientToScreen(h, ref p) ? p.Y - frame.Top : 0;
     }
 
-    /// <summary>Noktanın ne olduğunu pencereye, gerekirse oradaki alt pencereye sorar (WinUI düğmeleri alt penceredir).</summary>
-    private static int Hit(IntPtr top, int x, int y)
+    private static CaptionButtons? Scan(IntPtr h, RECT frame, double scale)
     {
-        var pos = (IntPtr)((y << 16) | (x & 0xFFFF));
+        var silent = false; // bir pencere yanıt vermediyse gerisi sorulmaz
+        int Ask(IntPtr w, int x, int y)
+        {
+            if (silent) return CaptionScan.Failed;
+            if (Native.SendMessageTimeout(w, Native.WM_NCHITTEST, IntPtr.Zero, (y << 16) | (x & 0xFFFF), 2 /* ABORTIFHUNG */, 60, out var hit) != IntPtr.Zero) return (int)hit;
+            silent = true;
+            return CaptionScan.Failed;
+        }
+        return CaptionScan.Find((x, y) => Hit(h, frame.Left + x, frame.Top + y, Ask), frame.Width, scale) ?? CaptionScan.Find(ChildHit(h, frame, scale, Ask), frame.Width, scale);
+    }
+
+    /// <summary>Noktanın ne olduğunu pencereye, gerekirse oradaki alt pencereye sorar (WinUI düğmeleri alt penceredir).</summary>
+    private static int Hit(IntPtr top, int x, int y, Func<IntPtr, int, int, int> ask)
+    {
         var h = top;
         for (var depth = 0; depth < 5; depth++)
         {
-            if (Native.SendMessageTimeout(h, Native.WM_NCHITTEST, IntPtr.Zero, pos, 2 /* ABORTIFHUNG */, 40, out var hit) == IntPtr.Zero) return depth == 0 ? CaptionScan.Failed : 0;
-            if (hit == 8 || hit == 9 || hit == 20 || hit == 21) return (int)hit;
+            var hit = ask(h, x, y);
+            if (hit is CaptionScan.Failed or 8 or 9 or 20 or 21) return hit;
             var p = new POINT { X = x, Y = y };
             Native.ScreenToClient(h, ref p);
             var child = Native.ChildWindowFromPointEx(h, p, 1 /* CWP_SKIPINVISIBLE */);
-            if (child == IntPtr.Zero || child == h) return (int)hit;
+            if (child == IntPtr.Zero || child == h) return hit;
             h = child;
         }
         return 0;
     }
 
     /// <summary>Üstteki alt pencere "bana sorma" (HTTRANSPARENT) derse altındakilere de sorar: başlığın sağ ucundaki tüm alt pencereler.</summary>
-    private static Func<int, int, int> ChildHit(IntPtr top, RECT frame, double scale)
+    private static Func<int, int, int> ChildHit(IntPtr top, RECT frame, double scale, Func<IntPtr, int, int, int> ask)
     {
         var list = new List<(IntPtr H, RECT R)>();
         Native.EnumChildWindows(top, (h, _) =>
@@ -274,9 +290,8 @@ internal sealed class WindowButtons : IDisposable
         {
             x += frame.Left;
             y += frame.Top;
-            var pos = (IntPtr)((y << 16) | (x & 0xFFFF));
             foreach (var (h, r) in list)
-                if (x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom && Native.SendMessageTimeout(h, Native.WM_NCHITTEST, IntPtr.Zero, pos, 2, 40, out var hit) != IntPtr.Zero && (int)hit is (8 or 9 or 20 or 21)) return (int)hit;
+                if (x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom && ask(h, x, y) is var hit && hit is (CaptionScan.Failed or 8 or 9 or 20 or 21)) return hit;
             return 0;
         };
     }
