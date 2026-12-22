@@ -1,0 +1,80 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MacMode.Core;
+
+public enum MonitorMode { All, Primary }
+public enum Appearance { Auto, Light, Dark }
+
+/// <summary>%LOCALAPPDATA%\MacMode\settings.json</summary>
+public sealed class Settings
+{
+    public bool BootAnimation { get; set; } = true;
+    public bool StartupChime { get; set; } = true;
+    public MonitorMode Monitors { get; set; } = MonitorMode.All;
+    public Appearance Appearance { get; set; } = Appearance.Auto;
+
+    public bool ChangeWallpaper { get; set; } = true;
+    /// <summary>Gömülü duvar kağıdı adı ya da bir resim dosyasının tam yolu.</summary>
+    public string Wallpaper { get; set; } = "Alacakaranlik";
+    public bool ChangeCursors { get; set; } = true;
+    public bool SystemSounds { get; set; } = true;
+    public bool VolumePop { get; set; } = true;
+
+    public double DockIconSize { get; set; } = 52;
+    public double DockMagnification { get; set; } = 1.7;
+    public bool DockAutoHide { get; set; }
+    /// <summary>null = ilk açılışta yüklü uygulamalara göre otomatik doldurulur.</summary>
+    public List<string>? DockPinned { get; set; }
+
+    public bool TrafficLights { get; set; } = true;
+    public bool RoundedCorners { get; set; } = true;
+    public bool GameMode { get; set; } = true;
+    public bool Installed { get; set; }
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    public string ToJson() => JsonSerializer.Serialize(this, Options);
+
+    public static Settings FromJson(string json)
+    {
+        var s = JsonSerializer.Deserialize<Settings>(json, Options) ?? new Settings();
+        s.DockIconSize = double.IsFinite(s.DockIconSize) ? Math.Clamp(s.DockIconSize, 32, 96) : 52;
+        s.DockMagnification = double.IsFinite(s.DockMagnification) ? Math.Clamp(s.DockMagnification, 1, 2.5) : 1.7;
+        s.Wallpaper ??= "Alacakaranlik";
+        s.DockPinned?.RemoveAll(string.IsNullOrWhiteSpace);
+        return s;
+    }
+
+    public static Settings Load(string path)
+    {
+        try { return File.Exists(path) ? FromJson(File.ReadAllText(path)) : new Settings(); }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new Settings(); }
+    }
+
+    public void Save(string path) => AtomicFile.Write(path, ToJson());
+}
+
+/// <summary>Yarım yazılmış dosya bırakmaz: önce geçici dosya, sonra yer değiştirme.</summary>
+public static class AtomicFile
+{
+    public static void Write(string path, string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var tmp = path + ".tmp";
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
+        using (var w = new StreamWriter(fs))
+        {
+            w.Write(content);
+            w.Flush();
+            fs.Flush(flushToDisk: true); // elektrik kesintisine karşı
+        }
+        File.Move(tmp, path, overwrite: true);
+    }
+}

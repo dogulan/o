@@ -1,0 +1,196 @@
+using System.Globalization;
+using MacMode.Core;
+using Xunit;
+
+public class CalculatorTests
+{
+    [Theory]
+    [InlineData("2+2", 4)]
+    [InlineData("2 + 3 * 4", 14)]
+    [InlineData("(2+3)*4", 20)]
+    [InlineData("3,5*2", 7)]
+    [InlineData("3.5*2", 7)]
+    [InlineData("1.234,5+0", 1234.5)]
+    [InlineData("1,234.5+0", 1234.5)]
+    [InlineData("1.000.000/4", 250000)]
+    [InlineData("-5+3", -2)]
+    [InlineData("-2^2", -4)]
+    [InlineData("2^-1", 0.5)]
+    [InlineData("2^3^2", 512)]
+    [InlineData("200+15%", 230)]
+    [InlineData("200-10%", 180)]
+    [InlineData("200*15%", 30)]
+    [InlineData("sqrt(16)+1", 5)]
+    [InlineData("√9", 3)]
+    [InlineData("10÷4×2", 5)]
+    [InlineData("log(1000)", 3)]
+    public void Evaluates(string expr, double expected)
+    {
+        Assert.True(Calculator.TryEvaluate(expr, out var v));
+        Assert.Equal(expected, v, 9);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("2024")]
+    [InlineData("chrome")]
+    [InlineData("e")]
+    [InlineData("2+")]
+    [InlineData("(2+3")]
+    [InlineData("1/0")]
+    [InlineData("2 3+1")]
+    [InlineData("c++")]
+    [InlineData("sin")]
+    public void RejectsNonExpressions(string expr) => Assert.False(Calculator.TryEvaluate(expr, out _));
+
+    [Fact]
+    public void DeepNestingDoesNotOverflowStack()
+    {
+        Assert.False(Calculator.TryEvaluate(new string('(', 199), out _));
+        Assert.False(Calculator.TryEvaluate(new string('-', 199), out _));
+        Assert.False(Calculator.TryEvaluate(new string('√', 199), out _));
+    }
+
+    [Fact]
+    public void FormatsWithoutBinaryNoise()
+    {
+        var tr = CultureInfo.GetCultureInfo("tr-TR");
+        Assert.Equal("0,3", Calculator.Format(0.1 + 0.2, tr));
+        Assert.Equal("1.234.567,5", Calculator.Format(1234567.5, tr));
+        Assert.Equal("0", Calculator.Format(0, tr));
+        Assert.Equal("-2", Calculator.Format(-2, tr));
+    }
+}
+
+public class SearchRankerTests
+{
+    private static int S(string q, string c) => SearchRanker.Score(SearchRanker.Fold(q), SearchRanker.Fold(c));
+
+    [Fact]
+    public void OrdersMatchesSensibly()
+    {
+        Assert.True(S("not", "Not Defteri") > S("not", "Sticky Notes"));
+        Assert.True(S("code", "Code") > S("code", "Visual Studio Code"));
+        Assert.True(S("code", "Visual Studio Code") > S("code", "Unicode Map"));
+        Assert.True(S("vsc", "Visual Studio Code") > 0);
+        Assert.Equal(0, S("xyz", "Visual Studio Code"));
+        Assert.Equal(0, S("", "Chrome"));
+    }
+
+    [Theory]
+    [InlineData("gorev", "Görev Yöneticisi")]
+    [InlineData("GÖREV", "Görev Yöneticisi")]
+    [InlineData("isik", "Gece Işığı Isik")]
+    [InlineData("İstanbul", "istanbul fotoğrafları")]
+    public void IgnoresTurkishDiacritics(string q, string c) => Assert.True(S(q, c) > 0);
+}
+
+public class DockMathTests
+{
+    private static (double[] L, double[] W) Run(double mouse, double k = 1, double m = 1.8)
+    {
+        var w = Enumerable.Repeat(60.0, 12).ToArray();
+        double[] l = new double[12], z = new double[12];
+        DockMath.Layout(w, mouse, m, 180, k, l, z);
+        return (l, z);
+    }
+
+    [Fact]
+    public void IconsAlwaysTileWithoutGapsOrOverlap()
+    {
+        for (double mouse = -50; mouse <= 770; mouse += 7)
+        {
+            var (l, w) = Run(mouse);
+            for (var i = 1; i < l.Length; i++) Assert.Equal(l[i - 1] + w[i - 1], l[i], 6);
+            Assert.All(w, x => Assert.InRange(x, 60 - 1e-9, 60 * 1.8 + 1e-9));
+        }
+    }
+
+    [Fact]
+    public void PointUnderCursorStaysPut()
+    {
+        var (l, w) = Run(330); // 5. ikonun tam ortası
+        Assert.Equal(330, l[5] + w[5] / 2, 6);
+        Assert.Equal(w.Max(), w[5]);
+    }
+
+    [Fact]
+    public void ZeroIntensityIsIdentity()
+    {
+        var (l, w) = Run(200, k: 0);
+        for (var i = 0; i < l.Length; i++) { Assert.Equal(i * 60, l[i], 9); Assert.Equal(60, w[i], 9); }
+    }
+
+    [Fact]
+    public void OverflowStaysWithinReservedMargin()
+    {
+        var max = DockMath.MaxOverflow(1.8, 180) + 1e-6;
+        for (double mouse = 0; mouse <= 720; mouse += 5)
+        {
+            var (l, w) = Run(mouse);
+            Assert.True(l[0] >= -max && l[^1] + w[^1] <= 720 + max);
+        }
+    }
+}
+
+public class CursorFileTests
+{
+    [Fact]
+    public void CurHeaderIsValid()
+    {
+        var cur = CursorFile.BuildCur(new byte[48 * 48 * 4], 48, 3, 4);
+        Assert.Equal(2, BitConverter.ToInt16(cur, 2));
+        Assert.Equal(48, cur[6]);
+        Assert.Equal(3, BitConverter.ToInt16(cur, 10));
+        Assert.Equal(cur.Length - 22, BitConverter.ToInt32(cur, 14));
+        Assert.Equal(96, BitConverter.ToInt32(cur, 30));
+    }
+
+    [Fact]
+    public void AniChunkSizesAddUp()
+    {
+        var f = CursorFile.BuildCur(new byte[32 * 32 * 4], 32, 16, 16);
+        var ani = CursorFile.BuildAni([f, f, f], 3);
+        Assert.Equal(ani.Length - 8, BitConverter.ToInt32(ani, 4));
+        Assert.Equal(3, BitConverter.ToInt32(ani, 24));
+    }
+}
+
+public class PersistenceTests
+{
+    [Fact]
+    public void SettingsRoundTripAndClamp()
+    {
+        var s = new Settings { DockIconSize = 64, Monitors = MonitorMode.Primary, DockPinned = ["finder", "Kişiler"] };
+        var r = Settings.FromJson(s.ToJson());
+        Assert.Equal(64, r.DockIconSize);
+        Assert.Equal(MonitorMode.Primary, r.Monitors);
+        Assert.Equal(["finder", "Kişiler"], r.DockPinned!);
+        Assert.Equal(96, Settings.FromJson("""{"DockIconSize": 5000}""").DockIconSize);
+    }
+
+    [Fact]
+    public void CorruptFilesNeverThrow()
+    {
+        var p = Path.GetTempFileName();
+        File.WriteAllText(p, "{ bozuk");
+        Assert.NotNull(Settings.Load(p));
+        Assert.Null(SessionSnapshot.TryLoad(p));
+        File.Delete(p);
+        Assert.Null(SessionSnapshot.TryLoad(p));
+    }
+
+    [Fact]
+    public void SnapshotRoundTrips()
+    {
+        var p = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "session.json");
+        var s = new SessionSnapshot { TaskbarState = 1, Wallpaper = new() { Global = @"C:\ğ.jpg", PerMonitor = { ["m1"] = "a" } } };
+        s.Registry.Add(new RegistryValue { Key = "K", Name = "", KeyExisted = true, Existed = true, Text = "x" });
+        AtomicFile.Write(p, s.ToJson());
+        var r = SessionSnapshot.TryLoad(p)!;
+        Assert.Equal(1, r.TaskbarState);
+        Assert.Equal(@"C:\ğ.jpg", r.Wallpaper!.Global);
+        Assert.Equal("x", r.Registry.Single().Text);
+        Directory.Delete(Path.GetDirectoryName(p)!, true);
+    }
+}

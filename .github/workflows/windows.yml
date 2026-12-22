@@ -1,0 +1,31 @@
+name: Windows derleme ve doğrulama
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["src/**", "tests/**", "tools/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Birim testleri
+        run: dotnet test tests/MacMode.Tests -c Release
+      - name: Yayın derlemesi (tek dosya)
+        run: dotnet publish src/MacMode -c Release -r win-x64 -o publish
+      - uses: actions/upload-artifact@v4
+        with: { name: MacMode-win-x64, path: publish/MacMode.exe }
+      - name: Gerçek Windows masaüstünde doğrula
+        shell: pwsh
+        run: ./tools/verify.ps1 -Exe publish/MacMode.exe -Shots shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ekran-goruntuleri, path: shots, if-no-files-found: ignore }

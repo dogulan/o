@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- WinRT yansıtması (Wi-Fi/Bluetooth anahtarları, medya oturumu) için SDK sürümlü hedef -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>MacMode</RootNamespace>
+    <AssemblyName>MacMode</AssemblyName>
+    <StartupObject>MacMode.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/MacMode.ico</ApplicationIcon>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>1.0.0</Version>
+    <Product>Mac Mode</Product>
+    <AssemblyTitle>Mac Mode</AssemblyTitle>
+    <Description>Windows 11 için geri alınabilir macOS görünüm katmanı</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Düşük bellek / az iş parçacığı -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
+  </PropertyGroup>
+
+  <!-- dotnet publish: tek dosya, .NET kurulu olmasını gerektirmez -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.IO.Path" Alias="Path" />
+    <PackageReference Include="System.Management" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets/Fonts/*.ttf" />
+    <EmbeddedResource Include="Assets/Sounds/*.wav" LogicalName="sounds/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets/Wallpapers/*.jpg" LogicalName="wallpapers/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets/MacMode.ico" LogicalName="MacMode.ico" />
+  </ItemGroup>
+</Project>
