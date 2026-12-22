@@ -12,6 +12,9 @@ public sealed class SessionSnapshot
     public int[]? WorkArea { get; set; }
     /// <summary>true ise Mac Mode imleçleri değiştirmiştir.</summary>
     public bool Cursors { get; set; }
+    public List<WindowMove> Windows { get; set; } = [];
+    /// <summary>Menü çubuğu + Dock için ayrılan en büyük yükseklik (piksel).</summary>
+    public int ReservedPixels { get; set; }
     public WallpaperSnapshot? Wallpaper { get; set; }
     public List<RegistryValue> Registry { get; set; } = [];
 

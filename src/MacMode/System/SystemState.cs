@@ -23,7 +23,7 @@ internal static class SystemState
         using var _ = Lock();
         if (Pending) RestoreCore(null); // önceki oturum çökmüş: değiştirilmiş hâli "özgün" sanma
 
-        var snap = new SessionSnapshot { OwnerPid = Environment.ProcessId, TaskbarState = Taskbar.GetState() };
+        var snap = new SessionSnapshot { OwnerPid = Environment.ProcessId, TaskbarState = Taskbar.GetState(), Windows = WindowLayout.Capture() };
         if (manualWorkArea)
         {
             var w = Monitors.Primary().Work;
@@ -40,6 +40,16 @@ internal static class SystemState
             k.SetValue(RunOnceName, $"\"{AppPaths.Exe}\" --restore");
         });
         return snap;
+    }
+
+    /// <summary>Açık oturumun yedeğini genişletir (ör. ayar Mac Mode açıkken değişince). Oturum bizim değilse dokunmaz.</summary>
+    public static bool Update(Action<SessionSnapshot> edit)
+    {
+        using var _ = Lock();
+        if (SessionSnapshot.TryLoad(AppPaths.Session) is not { } s || s.OwnerPid != Environment.ProcessId) return false;
+        edit(s);
+        AtomicFile.Write(AppPaths.Session, s.ToJson());
+        return true;
     }
 
     /// <param name="onlyOwner">Verilirse yalnızca bu sürecin açtığı oturum geri alınır.</param>
@@ -61,6 +71,7 @@ internal static class SystemState
         Log.Try("İmleçler", () => { if (snap?.Cursors != false) Native.SystemParametersInfo(Native.SPI_SETCURSORS, 0, (string?)null, 0); });
         if (snap?.WorkArea is { Length: 4 } a)
             Log.Try("Çalışma alanı", () => { var r = new RECT(a[0], a[1], a[2], a[3]); Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref r, 2); });
+        if (snap != null) Log.Try("Pencere konumları", () => WindowLayout.Restore(snap.Windows, snap.ReservedPixels));
         if (snap?.Wallpaper is { } w) Log.Try("Duvar kağıdı", () => WallpaperController.Restore(w));
         foreach (var r in snap?.Registry ?? []) Log.Try("Kayıt: " + r.Key, () => RegistryBackup.Restore(r));
 

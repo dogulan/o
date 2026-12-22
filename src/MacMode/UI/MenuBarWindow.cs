@@ -83,7 +83,7 @@ internal sealed class MenuBarWindow : ShellWindow
 
     private Border Item(UIElement child, string name, double pad)
     {
-        var b = new Border { Child = child, Padding = new Thickness(pad, 0, pad, 0), Margin = new Thickness(0, 2.5, 0, 2.5), CornerRadius = new CornerRadius(5), Background = Brushes.Transparent };
+        var b = new HitBorder { Child = child, Padding = new Thickness(pad, 0, pad, 0), Margin = new Thickness(0, 2.5, 0, 2.5), CornerRadius = new CornerRadius(5), Background = Brushes.Transparent };
         System.Windows.Automation.AutomationProperties.SetName(b, name);
         return b;
     }

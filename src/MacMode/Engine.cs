@@ -18,12 +18,18 @@ internal sealed class Engine
     private readonly Emergency _emergency;
     private TaskbarGuard? _guard;
     private readonly List<MenuBarWindow> _bars = [];
+    private readonly List<DockWindow> _docks = [];
     private readonly List<AppBar> _reserved = [];
-    private DispatcherTimer? _clock, _displayDebounce;
+    private DockModel? _dock;
+    private LaunchpadWindow? _launchpad;
+    private int _day = DateTime.Today.Day;
+    private DispatcherTimer? _clock, _displayDebounce, _layout;
     private bool _bootVisible;
 
     public StatusService Status { get; private set; } = null!;
     public WindowTracker Tracker { get; private set; } = null!;
+    public AppIndex Apps { get; } = new();
+    public RecycleBin Trash { get; private set; } = null!;
     private bool _stopping, _systemChanged;
     private readonly bool _gameMode = false;
     private RECT? _workArea;
@@ -95,8 +101,20 @@ internal sealed class Engine
             windows.ForEach(w => w.Close());
         }
         if (_stopping) return;
+        MeasureWindows();
         Program.Ready.Set();
         Log.Info($"Mac Mode hazır ({clock.ElapsedMilliseconds} ms)");
+    }
+
+    /// <summary>Explorer'ın kaydırdığı pencereleri, kayma bitince ölçer (çıkışta geri alınabilsinler diye).</summary>
+    private void MeasureWindows()
+    {
+        _layout = Timer(1500, () =>
+        {
+            _layout!.Stop();
+            Log.Try("Pencere ölçümü", () => SystemState.Update(WindowLayout.Measure));
+        });
+        _layout.Start();
     }
 
     private IEnumerable<(string, double, Action)> Steps()
@@ -112,14 +130,23 @@ internal sealed class Engine
             Glass.LoadWallpaper(CurrentWallpaper());
             Status = new StatusService();
             Tracker = new WindowTracker();
+            Trash = new RecycleBin();
+            Trash.Changed += () => _docks.ForEach(d => d.RefreshDynamicIcons());
+            _dock = new DockModel(Settings, Apps, Tracker);
+            _dock.Update();
+            _dock.Changed += () => _docks.ForEach(d => d.Rebuild());
+            Apps.Loaded += () => Application.Current?.Dispatcher.BeginInvoke(() => { if (!_stopping) _dock.EnsureDefaults(SaveSettings); });
+            _ = Apps.LoadAsync();
             Status.Changed += () => _bars.ForEach(b => b.RefreshStatus());
             Status.VolumeChangedExternally += () => { if (Settings.VolumePop && !_gameMode) SoundController.Play("pop"); };
             Tracker.ActiveChanged += OnActiveChanged;
             Popover.KeepAbove = () => _bars.Select(b => b.Hwnd);
             Popover.CurrentChanged += () => _bars.ForEach(b => b.RefreshHighlight());
         });
-        yield return ("Menü çubuğu", 0.75, () =>
+        yield return ("Menü çubuğu ve Dock", 0.75, () =>
         {
+            var reserved = Screens.Max(m => Math.Max(m.Px(MenuBarWindow.BarHeight), m.Px(DockWindow.ReservedHeight(Settings))));
+            SystemState.Update(x => x.ReservedPixels = reserved);
             BuildShell();
             StartClock();
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -145,6 +172,9 @@ internal sealed class Engine
             bar.AppBarMoved += () => _reserved.ForEach(r => r.Reposition());
             _bars.Add(bar);
             Reserve(bar.Hwnd, 1, m, m.Px(MenuBarWindow.BarHeight));
+            var dock = new DockWindow(m, this, _dock!);
+            _docks.Add(dock);
+            if (!Settings.DockAutoHide) Reserve(dock.Hwnd, 3, m, m.Px(DockWindow.ReservedHeight(Settings)));
         }
         if (!_bootVisible) ShowShell();
     }
@@ -153,6 +183,7 @@ internal sealed class Engine
     {
         if (_gameMode) return;
         _bars.ForEach(b => b.Show());
+        _docks.ForEach(d => d.Show());
     }
 
     private void Reserve(IntPtr hwnd, uint edge, MonitorInfo m, int size)
@@ -173,6 +204,9 @@ internal sealed class Engine
         _reserved.ForEach(r => r.Dispose());
         _reserved.Clear();
         _workArea = null;
+        _launchpad?.Close();
+        _docks.ForEach(d => d.Close());
+        _docks.Clear();
         _bars.ForEach(b => b.Close());
         _bars.Clear();
     }
@@ -212,10 +246,19 @@ internal sealed class Engine
     private void StartClock()
     {
         void Arm() => _clock!.Interval = TimeSpan.FromMilliseconds(60050 - DateTime.Now.TimeOfDay.TotalMilliseconds % 60000);
-        _clock = Timer(1000, () => { Arm(); _bars.ForEach(b => b.RefreshClock()); Status.Tick(); });
+        _clock = Timer(1000, () => { Arm(); Minute(); });
         Arm();
         _clock.Start();
         SystemEvents.TimeChanged += OnTimeChanged;
+    }
+
+    private void Minute()
+    {
+        _bars.ForEach(b => b.RefreshClock());
+        Status.Tick();
+        if (_day == DateTime.Today.Day) return;
+        _day = DateTime.Today.Day;
+        _docks.ForEach(d => d.RefreshDynamicIcons());
     }
 
     private void OnTimeChanged(object? s, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() => _bars.ForEach(b => b.RefreshClock()));
@@ -227,10 +270,26 @@ internal sealed class Engine
     private void OnActiveChanged()
     {
         var w = Tracker.ActiveWindow;
-        ActiveAppName = w == null ? "Finder" : WindowTracker.FriendlyName(w.Path);
+        ActiveAppName = w == null ? "Finder" : AppName(w);
         Popover.CloseCurrent();
         _bars.ForEach(b => b.RefreshApp());
     }
+
+    /// <summary>Store uygulamalarında exe adı anlamsızdır; dizindeki adı kullanılır.</summary>
+    private string AppName(AppWindow w) =>
+        w.Aumid?.Contains('!') == true && Apps.ForWindow(w.Aumid, "") is { } e && IconService.ArtFor(w.Path) == null ? e.Name : WindowTracker.FriendlyName(w.Path);
+
+    public void ToggleLaunchpad(MonitorInfo m)
+    {
+        if (_launchpad != null) { _launchpad.Dismiss(); return; }
+        Popover.CloseCurrent();
+        _launchpad = new LaunchpadWindow(m, this);
+        _launchpad.Closed += (_, _) => _launchpad = null;
+        _launchpad.Open();
+    }
+
+    public void ConfirmEmptyTrash(MonitorInfo m) =>
+        AlertWindow.Ask(m, "Çöp Sepeti'ndeki öğeleri kalıcı olarak silmek istediğinizden emin misiniz?", "Bu işlemi geri alamazsınız.", "Çöp Sepetini Boşalt", Trash.Empty);
 
     /// <summary>Etkin uygulamanın tüm pencereleri.</summary>
     public List<AppWindow> ActiveAppWindows() =>
@@ -275,12 +334,15 @@ internal sealed class Engine
         SoundController.Stop();
         _clock?.Stop();
         _displayDebounce?.Stop();
+        _layout?.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         SystemEvents.TimeChanged -= OnTimeChanged;
         TearDownShell();
         Popover.Shutdown();
         Hotkeys.Shutdown();
         _guard?.Dispose();
+        _dock?.Dispose();
+        Trash?.Dispose();
         Tracker?.Dispose();
         Status?.Dispose();
     }

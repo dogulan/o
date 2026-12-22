@@ -194,3 +194,49 @@ public class PersistenceTests
         Directory.Delete(Path.GetDirectoryName(p)!, true);
     }
 }
+
+public class WindowMoveTests
+{
+    private static readonly int[] Before = [0, 0, 800, 600], After = [0, 28, 800, 628];
+
+    [Fact]
+    public void RestoresOnlyOurShift()
+    {
+        var w = new WindowMove(1, Before, After);
+        Assert.True(w.ShouldRestore(After, 76));
+        Assert.False(w.ShouldRestore([50, 90, 850, 690], 76));                     // kullanıcı taşımış
+        Assert.False(new WindowMove(1, Before, [0, 300, 800, 900]).ShouldRestore([0, 300, 800, 900], 76)); // çok büyük kayma
+        Assert.False(new WindowMove(1, Before, Before).ShouldRestore(Before, 76)); // hiç kaymamış
+        Assert.False(new WindowMove(1, Before, []).ShouldRestore(After, 76));      // ölçümde küçültülmüştü
+        Assert.True(new WindowMove(1, Before).ShouldRestore(After, 76));           // ölçümden önce çıkıldı
+    }
+}
+
+public class IconShapeTests
+{
+    private static byte[] Paint(int n, Func<int, int, bool> on, byte v)
+    {
+        var p = new byte[n * n * 4];
+        for (var y = 0; y < n; y++)
+            for (var x = 0; x < n; x++)
+                if (on(x, y)) { var i = (y * n + x) * 4; p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] = 255; }
+        return p;
+    }
+
+    [Fact]
+    public void SquareIsFullBleedCircleIsNot()
+    {
+        var square = IconShape.Analyze(Paint(64, (x, y) => x is >= 4 and < 60 && y is >= 4 and < 60, 90), 64, 64);
+        Assert.True(square.FullBleed);
+        Assert.False(square.Light);
+        Assert.Equal(56 / 64.0, square.Width, 3);
+        Assert.False(IconShape.Analyze(Paint(64, (x, y) => (x - 32) * (x - 32) + (y - 32) * (y - 32) < 900, 90), 64, 64).FullBleed);
+    }
+
+    [Fact]
+    public void WhiteGlyphNeedsDarkPlateAndEmptyIsSafe()
+    {
+        Assert.True(IconShape.Analyze(Paint(32, (x, _) => x is > 10 and < 16, 255), 32, 32).Light);
+        Assert.Equal(IconShape.Default, IconShape.Analyze(new byte[16 * 16 * 4], 16, 16));
+    }
+}

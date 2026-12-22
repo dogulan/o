@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Shots | Out-Null
 $Shots = (Resolve-Path $Shots).Path
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class V {
@@ -24,6 +24,11 @@ public static class V {
   public static void Click(int x, int y) { Move(x, y); System.Threading.Thread.Sleep(120); mouse_event(2,0,0,0,UIntPtr.Zero); System.Threading.Thread.Sleep(40); mouse_event(4,0,0,0,UIntPtr.Zero); }
   public static void Keys(params byte[] k) { foreach (var x in k) keybd_event(x,0,0,UIntPtr.Zero); System.Threading.Thread.Sleep(30); Array.Reverse(k); foreach (var x in k) keybd_event(x,0,2,UIntPtr.Zero); }
   [DllImport("user32")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+  [StructLayout(LayoutKind.Sequential)] public struct R { public int l,t,r,b; }
+  [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool p);
+  public static string Rect(IntPtr h) { R r; GetWindowRect(h, out r); return r.l + "," + r.t + "," + r.r + "," + r.b; }
+  public static void Right(int x, int y) { Move(x, y); System.Threading.Thread.Sleep(120); mouse_event(8,0,0,0,UIntPtr.Zero); mouse_event(16,0,0,0,UIntPtr.Zero); }
   public static string Wallpaper() { var s = new StringBuilder(1024); SystemParametersInfo(0x73, 1024, s, 0); return s.ToString(); }
   public static int BarState() { var d = new ABD(); d.cb = Marshal.SizeOf(d); return (int)SHAppBarMessage(4, ref d); }
   public static void Emergency() { byte[] k = {0x11,0x10,0x12,0x57}; foreach (var x in k) keybd_event(x,0,0,UIntPtr.Zero); Array.Reverse(k); foreach (var x in k) keybd_event(x,0,2,UIntPtr.Zero); }
@@ -43,6 +48,7 @@ function State {
     NotifySound    = (Get-Item "HKCU:\AppEvents\Schemes\Apps\.Default\Notification.Default\.Current" -EA 0)?.GetValue("")
     RunOnce        = [bool](Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce" -EA 0).MacModeRestore
     Session        = Test-Path $Session
+    ProbeWindow    = if ($probeWnd) { [V]::Rect($probeWnd) }
   }
 }
 function Check([string]$Name, [bool]$Ok, $Detail = "") {
@@ -66,6 +72,18 @@ function Ram([string]$When) {
   $all = Get-Process MacMode; $all.Refresh()
   Write-Host ("  Bellek ({0}): {1}" -f $When, (($all | ForEach-Object { "{0:N0} MB (özel {1:N0})" -f ($_.WorkingSet64/1MB), ($_.PrivateMemorySize64/1MB) }) -join " + bekçi "))
 }
+# Mac Mode pencerelerinde adı verilen düğmenin ekrandaki ortası (erişilebilirlik ağacından)
+function Find-Ui([string]$Name) {
+  $A = [System.Windows.Automation.AutomationElement]
+  $byPid = [System.Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $script:Main.Id)
+  $byName = [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, $Name)
+  foreach ($w in $A::RootElement.FindAll("Children", $byPid)) {
+    $e = $w.FindFirst("Descendants", $byName)
+    if ($e) { $r = $e.Current.BoundingRectangle; if ($r.Width -gt 0) { return @([int]($r.X + $r.Width/2), [int]($r.Y + $r.Height/2)) } }
+  }
+  throw "Arayüzde bulunamadı: $Name"
+}
+function Click-Ui([string]$Name) { $p = Find-Ui $Name; [V]::Click($p[0], $p[1]) }
 function Mac { Get-Process MacMode -EA 0 }
 function Start-Mac([string[]]$A = @("--start")) {
   $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -87,6 +105,9 @@ function Compare-Restored([string]$How) {
 }
 
 try {
+  $probe = Start-Process notepad -PassThru; Start-Sleep 3
+  $probeWnd = (Get-Process notepad -EA 0 | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
+  [void][V]::MoveWindow($probeWnd, 60, 0, 620, 420, $true); Start-Sleep 1
   $script:Before = State
   Write-Host "Başlangıç:"; $Before | Format-Table -Auto | Out-String | Write-Host
   Shot "0-once"
@@ -103,12 +124,14 @@ try {
   Check "Boşta CPU ~%0" ($cpu -lt 1) ("%{0:N2}" -f $cpu)
 
   Write-Host "1b) Arayüz turu"
-  $np = Start-Process notepad -PassThru; Start-Sleep 3
-  [V]::Click(28, 14); Start-Sleep 1; Shot "tur-1-apple-menu"
-  [V]::Move(190, 14); Start-Sleep 1; Shot "tur-2-dosya-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
-  [V]::Click($SW - 130, 14); Start-Sleep 1; Shot "tur-3-kontrol-merkezi"; [V]::Click(500, 400); Start-Sleep -Milliseconds 400
-  [V]::Click(28, 14); Start-Sleep -Milliseconds 600; [V]::Click(80, 52); Start-Sleep 5; Shot "tur-4-bu-mac-hakkinda"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
-  Get-Process notepad -EA 0 | Stop-Process -Force
+  Write-Host "  Pencere: $($Before.ProbeWindow) -> $([V]::Rect($probeWnd))"
+  Click-Ui "Apple menüsü"; Start-Sleep 1; Shot "tur-1-apple-menu"
+  $p = Find-Ui "Düzenle"; [V]::Move($p[0], $p[1]); Start-Sleep 1; Shot "tur-2-duzenle-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
+  Click-Ui "Kontrol Merkezi"; Start-Sleep 1; Shot "tur-3-kontrol-merkezi"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
+  $p = Find-Ui "Apple menüsü"; [V]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 600; [V]::Click($p[0] + 50, 52); Start-Sleep 5; Shot "tur-4-bu-mac-hakkinda"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
+  $p = Find-Ui "Launchpad"; [V]::Move($p[0], $p[1]); Start-Sleep -Milliseconds 700; Shot "tur-5-dock"
+  [V]::Click($p[0], $p[1]); Start-Sleep 3; Shot "tur-6-launchpad"; [V]::Keys(0x1B); Start-Sleep 1
+  $p = Find-Ui "Çöp Sepeti"; [V]::Right($p[0], $p[1]); Start-Sleep 1; Shot "tur-7-dock-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
   Ram "tur sonrası"
 
   Write-Host "2) Ctrl+Shift+Alt+W"
@@ -121,6 +144,7 @@ try {
 }
 catch { $script:Failed++; Write-Host "::error::$_" }
 finally {
+  Get-Process notepad -EA 0 | Stop-Process -Force
   if (Mac) { Shot "hata"; & $Exe --exit; [void](Wait-Gone); Stop-Process -Name MacMode -Force -EA 0; & $Exe --restore }
   if (Test-Path $LogFile) { Copy-Item $LogFile "$Shots\log.txt"; Write-Host "--- log.txt"; Get-Content $LogFile | Select-Object -Last 60 | Write-Host }
 }

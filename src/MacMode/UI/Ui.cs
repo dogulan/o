@@ -82,6 +82,24 @@ internal static class Glyph
     }
 }
 
+/// <summary>Ekran okuyucuların (ve doğrulama betiğinin) adıyla bulabildiği tıklanabilir yüzeyler.</summary>
+internal sealed class HitBorder : Border
+{
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new HitPeer(this);
+}
+
+internal sealed class HitCanvas : Canvas
+{
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new HitPeer(this);
+}
+
+internal sealed class HitPeer(FrameworkElement e) : System.Windows.Automation.Peers.FrameworkElementAutomationPeer(e)
+{
+    protected override System.Windows.Automation.Peers.AutomationControlType GetAutomationControlTypeCore() => System.Windows.Automation.Peers.AutomationControlType.Button;
+    protected override bool IsControlElementCore() => true;
+    protected override bool IsContentElementCore() => true;
+}
+
 internal static class Ui
 {
     public static TextBlock Text(string s, double size, Brush brush, FontWeight? weight = null) => new()
@@ -112,7 +130,7 @@ internal static class Ui
     {
         var normal = primary ? Theme.Accent : Theme.Dark ? Theme.B(0x30FFFFFF) : Theme.B(0xFFFFFFFF);
         var hover = primary ? Theme.B(0xFF2B8CFF) : Theme.Dark ? Theme.B(0x46FFFFFF) : Theme.B(0xFFECECEE);
-        var b = new Border
+        var b = new HitBorder
         {
             CornerRadius = new CornerRadius(6), Background = normal, MinWidth = minWidth, Height = 28, Padding = new Thickness(14, 0, 14, 0),
             BorderThickness = new Thickness(primary ? 0 : .8), BorderBrush = Theme.Hairline, SnapsToDevicePixels = true,

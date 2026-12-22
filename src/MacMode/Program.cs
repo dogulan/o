@@ -28,6 +28,7 @@ internal static class Program
             case "--restore": SystemState.Restore(); return 0;
             case "--exit": SignalExit(); return 0;
             case "--install": Installer.Install(); return 0;
+            case "--export-icons" when args.Length > 1: _ = new Application(); UI.IconArt.Export(args[1]); return 0; // pack:// için Application gerekir
             case "--uninstall": SignalExit(); WaitForOtherInstance(); Installer.Uninstall(); return 0;
         }
 
