@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Threading;
 using MacMode.Core;
 using MacMode.Interop;
 using MacMode.Sys;
 using MacMode.UI;
+using Microsoft.Win32;
 
 namespace MacMode;
 
@@ -15,7 +17,16 @@ internal sealed class Engine
     public Settings Settings { get; }
     private readonly Emergency _emergency;
     private TaskbarGuard? _guard;
+    private readonly List<MenuBarWindow> _bars = [];
+    private readonly List<AppBar> _reserved = [];
+    private DispatcherTimer? _clock, _displayDebounce;
+    private bool _bootVisible;
+
+    public StatusService Status { get; private set; } = null!;
+    public WindowTracker Tracker { get; private set; } = null!;
     private bool _stopping, _systemChanged;
+    private readonly bool _gameMode = false;
+    private RECT? _workArea;
 
     public Engine(Settings settings)
     {
@@ -23,6 +34,9 @@ internal sealed class Engine
         Settings = settings;
         _emergency = new Emergency(() => Application.Current.Dispatcher.BeginInvoke(Stop));
     }
+
+    /// <summary>Mac Mode'un kapladığı ekranlar.</summary>
+    private List<MonitorInfo> Screens => PrimaryOnly ? [Monitors.Primary()] : Monitors.All();
 
     private bool PrimaryOnly => Settings.Monitors == MonitorMode.Primary && Monitors.All().Count > 1;
 
@@ -53,6 +67,7 @@ internal sealed class Engine
         StartWatchdog();
         main?.Progress(0.3);
 
+        _bootVisible = boot;
         foreach (var (name, weight, step) in Steps())
         {
             if (_stopping) return;
@@ -73,6 +88,9 @@ internal sealed class Engine
             for (var i = 0; i < 40 && !main.Full && !_stopping; i++) await Task.Delay(30);
             await Task.Delay(150);
             if (_stopping) return;
+            _bootVisible = false;
+            ShowShell();
+            windows.ForEach(w => Native.SetWindowPos(w.Hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE));
             await Task.WhenAll(windows.Select(w => w.FadeTo(0, 650)));
             windows.ForEach(w => w.Close());
         }
@@ -88,7 +106,151 @@ internal sealed class Engine
             if (!PrimaryOnly) Taskbar.SetState(Taskbar.AutoHide); // ayrılan alanı serbest bırakır
             _guard = new TaskbarGuard(secondary: !PrimaryOnly);
         });
+        yield return ("Durum servisleri", 0.6, () =>
+        {
+            Theme.Refresh(Settings.Appearance);
+            Glass.LoadWallpaper(CurrentWallpaper());
+            Status = new StatusService();
+            Tracker = new WindowTracker();
+            Status.Changed += () => _bars.ForEach(b => b.RefreshStatus());
+            Status.VolumeChangedExternally += () => { if (Settings.VolumePop && !_gameMode) SoundController.Play("pop"); };
+            Tracker.ActiveChanged += OnActiveChanged;
+            Popover.KeepAbove = () => _bars.Select(b => b.Hwnd);
+            Popover.CurrentChanged += () => _bars.ForEach(b => b.RefreshHighlight());
+        });
+        yield return ("Menü çubuğu", 0.75, () =>
+        {
+            BuildShell();
+            StartClock();
+            SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        });
     }
+
+    private static string? CurrentWallpaper()
+    {
+        var p = WallpaperController.Current();
+        if (File.Exists(p)) return p;
+        var t = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper");
+        return File.Exists(t) ? t : null;
+    }
+
+    // ---- Kabuk pencereleri ----
+
+    private void BuildShell()
+    {
+        foreach (var m in Screens)
+        {
+            var bar = new MenuBarWindow(m, this);
+            bar.ExplorerRestarted += OnExplorerRestarted;
+            bar.AppBarMoved += () => _reserved.ForEach(r => r.Reposition());
+            _bars.Add(bar);
+            Reserve(bar.Hwnd, 1, m, m.Px(MenuBarWindow.BarHeight));
+        }
+        if (!_bootVisible) ShowShell();
+    }
+
+    private void ShowShell()
+    {
+        if (_gameMode) return;
+        _bars.ForEach(b => b.Show());
+    }
+
+    private void Reserve(IntPtr hwnd, uint edge, MonitorInfo m, int size)
+    {
+        if (!PrimaryOnly) { _reserved.Add(new AppBar(hwnd, edge, m.Bounds, size)); return; }
+        // Yalnızca ana ekran kipinde diğer görev çubukları yerinde kalır; bu yüzden AppBar yerine
+        // yalnızca birincil ekranın çalışma alanı ayarlanır.
+        _workArea ??= m.Bounds;
+        var r = _workArea.Value;
+        if (edge == 1) r.Top = m.Bounds.Top + size; else r.Bottom = m.Bounds.Bottom - size;
+        _workArea = r;
+        Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref r, 2);
+    }
+
+    private void TearDownShell()
+    {
+        Popover.CloseCurrent();
+        _reserved.ForEach(r => r.Dispose());
+        _reserved.Clear();
+        _workArea = null;
+        _bars.ForEach(b => b.Close());
+        _bars.Clear();
+    }
+
+    private void Rebuild()
+    {
+        if (_stopping) return;
+        Log.Try("Yeniden kur", () => { TearDownShell(); BuildShell(); });
+    }
+
+    private void OnExplorerRestarted()
+    {
+        // Explorer çöktü/yeniden başladı: görev çubuğu geri gelir, AppBar kayıtları silinir.
+        Log.Info("Explorer yeniden başladı");
+        if (!PrimaryOnly) Taskbar.SetState(Taskbar.AutoHide);
+        _guard?.Attach();
+        Debounce();
+    }
+
+    private void OnDisplayChanged(object? s, EventArgs e) => Debounce();
+
+    private void Debounce()
+    {
+        _displayDebounce ??= Timer(600, () => { _displayDebounce!.Stop(); _guard?.Attach(); Rebuild(); });
+        _displayDebounce.Stop();
+        _displayDebounce.Start();
+    }
+
+    private static DispatcherTimer Timer(int ms, Action tick)
+    {
+        var t = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(ms) };
+        t.Tick += (_, _) => tick();
+        return t;
+    }
+
+    /// <summary>Dakikada bir, tam dakika başında uyanır.</summary>
+    private void StartClock()
+    {
+        void Arm() => _clock!.Interval = TimeSpan.FromMilliseconds(60050 - DateTime.Now.TimeOfDay.TotalMilliseconds % 60000);
+        _clock = Timer(1000, () => { Arm(); _bars.ForEach(b => b.RefreshClock()); Status.Tick(); });
+        Arm();
+        _clock.Start();
+        SystemEvents.TimeChanged += OnTimeChanged;
+    }
+
+    private void OnTimeChanged(object? s, EventArgs e) => Application.Current?.Dispatcher.BeginInvoke(() => _bars.ForEach(b => b.RefreshClock()));
+
+    // ---- Etkin uygulama ----
+
+    public string ActiveAppName { get; private set; } = "Finder";
+
+    private void OnActiveChanged()
+    {
+        var w = Tracker.ActiveWindow;
+        ActiveAppName = w == null ? "Finder" : WindowTracker.FriendlyName(w.Path);
+        Popover.CloseCurrent();
+        _bars.ForEach(b => b.RefreshApp());
+    }
+
+    /// <summary>Etkin uygulamanın tüm pencereleri.</summary>
+    public List<AppWindow> ActiveAppWindows() =>
+        Tracker.ActiveWindow is { } a ? [.. Tracker.Windows.Where(w => SameApp(w, a))] : [];
+
+    private static bool SameApp(AppWindow a, AppWindow b) =>
+        string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase) && string.Equals(a.Aumid, b.Aumid, StringComparison.OrdinalIgnoreCase);
+
+    public void HideActiveApp() => ActiveAppWindows().ForEach(w => WindowTracker.Minimize(w.Hwnd));
+    public void QuitActiveApp() => ActiveAppWindows().ForEach(w => WindowTracker.CloseWindow(w.Hwnd));
+
+    public void HideOthers()
+    {
+        if (Tracker.ActiveWindow is not { } a) return;
+        foreach (var w in Tracker.Windows.Where(w => !SameApp(w, a))) WindowTracker.Minimize(w.Hwnd);
+    }
+
+    public void SaveSettings() => Log.Try("Ayarları kaydet", () => Settings.Save(AppPaths.Settings));
+    public void OpenSettings() { }
+    public void ToggleSpotlight(MonitorInfo m) { }
 
     private static void StartWatchdog() => Log.Try("Bekçi", () =>
         Process.Start(new ProcessStartInfo(AppPaths.Exe, $"--watchdog {Environment.ProcessId}") { UseShellExecute = false, CreateNoWindow = true })?.Dispose());
@@ -111,6 +273,15 @@ internal sealed class Engine
     private void CloseModules()
     {
         SoundController.Stop();
+        _clock?.Stop();
+        _displayDebounce?.Stop();
+        SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        SystemEvents.TimeChanged -= OnTimeChanged;
+        TearDownShell();
+        Popover.Shutdown();
+        Hotkeys.Shutdown();
         _guard?.Dispose();
+        Tracker?.Dispose();
+        Status?.Dispose();
     }
 }

@@ -25,6 +25,7 @@ jobs:
         with: { name: MacMode-win-x64, path: publish/MacMode.exe }
       - name: Gerçek Windows masaüstünde doğrula
         shell: pwsh
+        env: { LOG_SHOTS: 1 }
         run: ./tools/verify.ps1 -Exe publish/MacMode.exe -Shots shots
       - uses: actions/upload-artifact@v4
         if: always()

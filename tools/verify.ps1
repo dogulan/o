@@ -18,6 +18,11 @@ public static class V {
   [DllImport("user32")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
   [DllImport("user32", CharSet=CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint p, StringBuilder s, uint f);
   [DllImport("shell32")] static extern UIntPtr SHAppBarMessage(uint m, ref ABD d);
+  [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32")] static extern void mouse_event(uint f, int x, int y, int d, UIntPtr e);
+  public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 1, 0, 0, UIntPtr.Zero); mouse_event(1, -1, 0, 0, UIntPtr.Zero); }
+  public static void Click(int x, int y) { Move(x, y); System.Threading.Thread.Sleep(120); mouse_event(2,0,0,0,UIntPtr.Zero); System.Threading.Thread.Sleep(40); mouse_event(4,0,0,0,UIntPtr.Zero); }
+  public static void Keys(params byte[] k) { foreach (var x in k) keybd_event(x,0,0,UIntPtr.Zero); System.Threading.Thread.Sleep(30); Array.Reverse(k); foreach (var x in k) keybd_event(x,0,2,UIntPtr.Zero); }
   [DllImport("user32")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   public static string Wallpaper() { var s = new StringBuilder(1024); SystemParametersInfo(0x73, 1024, s, 0); return s.ToString(); }
   public static int BarState() { var d = new ABD(); d.cb = Marshal.SizeOf(d); return (int)SHAppBarMessage(4, ref d); }
@@ -27,6 +32,7 @@ public static class V {
 [void][V]::SetProcessDpiAwarenessContext([IntPtr]-4)
 $Session = "$env:LOCALAPPDATA\MacMode\session.json"; $LogFile = "$env:LOCALAPPDATA\MacMode\log.txt"
 $script:Failed = 0
+$SW = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width; $SH = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
 
 function State {
   [ordered]@{
@@ -46,7 +52,19 @@ function Shot([string]$Name) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $bmp = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
   $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-  $bmp.Save("$Shots\$Name.png"); $g.Dispose(); $bmp.Dispose()
+  $bmp.Save("$Shots\$Name.png")
+  if ($env:LOG_SHOTS) {
+    # Görüntüyü iş günlüğüne de yaz (yapıt deposuna erişilemeyen ortamlar için)
+    $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq "image/jpeg"
+    $ep = [System.Drawing.Imaging.EncoderParameters]::new(1); $ep.Param[0] = [System.Drawing.Imaging.EncoderParameter]::new([System.Drawing.Imaging.Encoder]::Quality, [long]72)
+    $ms = [IO.MemoryStream]::new(); $bmp.Save($ms, $jpg, $ep)
+    Write-Host "SHOT:$Name`:$([Convert]::ToBase64String($ms.ToArray()))"
+  }
+  $g.Dispose(); $bmp.Dispose()
+}
+function Ram([string]$When) {
+  $all = Get-Process MacMode; $all.Refresh()
+  Write-Host ("  Bellek ({0}): {1}" -f $When, (($all | ForEach-Object { "{0:N0} MB (özel {1:N0})" -f ($_.WorkingSet64/1MB), ($_.PrivateMemorySize64/1MB) }) -join " + bekçi "))
 }
 function Mac { Get-Process MacMode -EA 0 }
 function Start-Mac([string[]]$A = @("--start")) {
@@ -81,8 +99,17 @@ try {
   Start-Sleep 6
   $p = Get-Process -Id $Main.Id; $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p.Refresh()
   $cpu = ($p.TotalProcessorTime.TotalMilliseconds - $c0) / 50 / [Environment]::ProcessorCount
-  Write-Host ("  Boşta CPU: %{0:N2}   Bellek: {1:N0} MB (özel {2:N0} MB)" -f $cpu, ($p.WorkingSet64/1MB), ($p.PrivateMemorySize64/1MB))
+  Ram "boşta"
   Check "Boşta CPU ~%0" ($cpu -lt 1) ("%{0:N2}" -f $cpu)
+
+  Write-Host "1b) Arayüz turu"
+  $np = Start-Process notepad -PassThru; Start-Sleep 3
+  [V]::Click(28, 14); Start-Sleep 1; Shot "tur-1-apple-menu"
+  [V]::Move(190, 14); Start-Sleep 1; Shot "tur-2-dosya-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
+  [V]::Click($SW - 130, 14); Start-Sleep 1; Shot "tur-3-kontrol-merkezi"; [V]::Click(500, 400); Start-Sleep -Milliseconds 400
+  [V]::Click(28, 14); Start-Sleep -Milliseconds 600; [V]::Click(80, 52); Start-Sleep 5; Shot "tur-4-bu-mac-hakkinda"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
+  Get-Process notepad -EA 0 | Stop-Process -Force
+  Ram "tur sonrası"
 
   Write-Host "2) Ctrl+Shift+Alt+W"
   [V]::Emergency(); $t = Wait-Gone
