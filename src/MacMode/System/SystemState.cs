@@ -52,6 +52,16 @@ internal static class SystemState
         return true;
     }
 
+    /// <summary>Oturum sürerken tek tek özellikleri Windows hâline döndürür (ayarlardan kapatılınca). Yedek silinmez.</summary>
+    public static void Revert(bool wallpaper, bool cursors, bool sounds)
+    {
+        using var _ = Lock();
+        if (SessionSnapshot.TryLoad(AppPaths.Session) is not { } s) return;
+        if (cursors) Log.Try("İmleçler", CursorController.Restore);
+        if (wallpaper && s.Wallpaper is { } w) Log.Try("Duvar kağıdı", () => WallpaperController.Restore(w));
+        foreach (var r in s.Registry.Where(r => r.Key.StartsWith("AppEvents", StringComparison.OrdinalIgnoreCase) ? sounds : wallpaper)) Log.Try("Kayıt: " + r.Key, () => RegistryBackup.Restore(r));
+    }
+
     /// <param name="onlyOwner">Verilirse yalnızca bu sürecin açtığı oturum geri alınır.</param>
     public static void Restore(int? onlyOwner = null)
     {
@@ -68,7 +78,7 @@ internal static class SystemState
         // Sıra önemli: kullanıcı önce görev çubuğunu görmeli.
         Log.Try("Görev çubuğu durumu", () => { if (snap != null) Taskbar.SetState(snap.TaskbarState); });
         Log.Try("Görev çubuğu", Taskbar.Show);
-        Log.Try("İmleçler", () => { if (snap?.Cursors != false) Native.SystemParametersInfo(Native.SPI_SETCURSORS, 0, (string?)null, 0); });
+        Log.Try("İmleçler", () => { if (snap?.Cursors != false) CursorController.Restore(); });
         if (snap?.WorkArea is { Length: 4 } a)
             Log.Try("Çalışma alanı", () => { var r = new RECT(a[0], a[1], a[2], a[3]); Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref r, 2); });
         if (snap != null) Log.Try("Pencere konumları", () => WindowLayout.Restore(snap.Windows, snap.ReservedPixels));

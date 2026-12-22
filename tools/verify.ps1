@@ -9,7 +9,7 @@ $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Shots | Out-Null
 $Shots = (Resolve-Path $Shots).Path
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
-Add-Type @"
+Add-Type -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives, System.Runtime.InteropServices, System.Collections @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class V {
   [StructLayout(LayoutKind.Sequential)] public struct ABD { public int cb; public IntPtr h; public uint m, e; public int l,t,r,b; public IntPtr p; }
@@ -29,6 +29,22 @@ public static class V {
   [DllImport("user32")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool p);
   public static string Rect(IntPtr h) { R r; GetWindowRect(h, out r); return r.l + "," + r.t + "," + r.r + "," + r.b; }
   public static void Right(int x, int y) { Move(x, y); System.Threading.Thread.Sleep(120); mouse_event(8,0,0,0,UIntPtr.Zero); mouse_event(16,0,0,0,UIntPtr.Zero); }
+  [DllImport("user32")] static extern IntPtr LoadCursor(IntPtr h, int id);
+  [DllImport("user32")] static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr i, int w, int h, uint s, IntPtr b, uint f);
+  // Ok imlecinin görüntü özeti: imleç gerçekten değişti mi, gerçekten geri geldi mi?
+  public static string Cursor() {
+    using (var b = new System.Drawing.Bitmap(64, 64)) {
+      using (var g = System.Drawing.Graphics.FromImage(b)) { g.Clear(System.Drawing.Color.Gray); var dc = g.GetHdc(); DrawIconEx(dc, 0, 0, LoadCursor(IntPtr.Zero, 32512), 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); }
+      uint x = 17; for (int i = 0; i < 4096; i++) x = x * 31 + (uint)b.GetPixel(i % 64, i / 64).ToArgb();
+      return x.ToString("x8");
+    }
+  }
+  delegate bool EP(IntPtr h, IntPtr l);
+  [DllImport("user32")] static extern bool EnumWindows(EP p, IntPtr l);
+  [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  // Sürecin görünen ve alanı olan pencere sayısı
+  public static int Visible(uint pid) { int n = 0; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); R r; if (p == pid && IsWindowVisible(h) && GetWindowRect(h, out r) && r.r - r.l > 40 && r.b - r.t > 10) n++; return true; }, IntPtr.Zero); return n; }
+  [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h);
   public static string Wallpaper() { var s = new StringBuilder(1024); SystemParametersInfo(0x73, 1024, s, 0); return s.ToString(); }
   public static int BarState() { var d = new ABD(); d.cb = Marshal.SizeOf(d); return (int)SHAppBarMessage(4, ref d); }
   public static void Emergency() { byte[] k = {0x11,0x10,0x12,0x57}; foreach (var x in k) keybd_event(x,0,0,UIntPtr.Zero); Array.Reverse(k); foreach (var x in k) keybd_event(x,0,2,UIntPtr.Zero); }
@@ -45,6 +61,7 @@ function State {
     TaskbarState   = [V]::BarState()
     Wallpaper      = [V]::Wallpaper()
     WorkArea       = [string][System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    Cursor         = [V]::Cursor()
     NotifySound    = (Get-Item "HKCU:\AppEvents\Schemes\Apps\.Default\Notification.Default\.Current" -EA 0)?.GetValue("")
     RunOnce        = [bool](Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce" -EA 0).MacModeRestore
     Session        = Test-Path $Session
@@ -116,9 +133,12 @@ try {
   $ms = Start-Mac; Start-Sleep 2; $on = State; Shot "1-mac-mode"
   Check "Açılış" $true "$ms ms"
   Check "Görev çubuğu gizli" (-not $on.TaskbarVisible)
+  Check "Duvar kağıdı uygulandı" ($on.Wallpaper -like "*MacMode*") $on.Wallpaper
+  Check "İmleç uygulandı" ($on.Cursor -ne $Before.Cursor) "$($Before.Cursor) -> $($on.Cursor)"
+  Check "Bildirim sesi uygulandı" ($on.NotifySound -like "*notification.wav") $on.NotifySound
   Check "Geri alma kaydı yazılmış" ($on.Session -and $on.RunOnce)
   Start-Sleep 6
-  $p = Get-Process -Id $Main.Id; $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p.Refresh()
+  $proc = Get-Process -Id $Main.Id; $p = $proc; $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p.Refresh()
   $cpu = ($p.TotalProcessorTime.TotalMilliseconds - $c0) / 50 / [Environment]::ProcessorCount
   Ram "boşta"
   Check "Boşta CPU ~%0" ($cpu -lt 1) ("%{0:N2}" -f $cpu)
@@ -129,14 +149,32 @@ try {
   $p = Find-Ui "Düzenle"; [V]::Move($p[0], $p[1]); Start-Sleep 1; Shot "tur-2-duzenle-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
   Click-Ui "Kontrol Merkezi"; Start-Sleep 1; Shot "tur-3-kontrol-merkezi"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
   $p = Find-Ui "Apple menüsü"; [V]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 600; [V]::Click($p[0] + 50, 52); Start-Sleep 5; Shot "tur-4-bu-mac-hakkinda"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
+  $p = Find-Ui "Çöp Sepeti"; [V]::Right($p[0], $p[1]); Start-Sleep 1; Shot "tur-5a-cop-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
   $p = Find-Ui "Launchpad"; [V]::Move($p[0], $p[1]); Start-Sleep -Milliseconds 700; Shot "tur-5-dock"
   [V]::Click($p[0], $p[1]); Start-Sleep 3; Shot "tur-6-launchpad"; [V]::Keys(0x1B); Start-Sleep 1
   $p = Find-Ui "Çöp Sepeti"; [V]::Right($p[0], $p[1]); Start-Sleep 1; Shot "tur-7-dock-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
+  [void][V]::MoveWindow($probeWnd, 160, 140, 620, 420, $true); [void][V]::SetForegroundWindow($probeWnd); Start-Sleep 1; Shot "tur-8-trafik-isiklari"
+  [V]::Keys(0x12, 0x20); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("not"); Start-Sleep 2; Shot "tur-9-spotlight"
+  [System.Windows.Forms.SendKeys]::SendWait("^a"); [System.Windows.Forms.SendKeys]::SendWait("hosts"); Start-Sleep 2; Shot "tur-10-spotlight-dosya"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 200; [V]::Keys(0x1B); Start-Sleep 1
+  Click-Ui "Apple menüsü"; Start-Sleep -Milliseconds 800; Click-Ui "Mac Mode Ayarları…"; Start-Sleep 2; Shot "tur-11-ayarlar"
+  Click-Ui "Duvar Kağıdı"; Start-Sleep 1; Click-Ui "Mavi Dalga"; Start-Sleep 3; Shot "tur-12-mavi-dalga"; [V]::Keys(0x1B); Start-Sleep 5
   Ram "tur sonrası"
+
+  Write-Host "1c) Oyun kipi"
+  $seen = [V]::Visible($Main.Id)
+  $game = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = [System.Windows.Forms.Form]::new(); $f.Text = "Oyun"; $f.FormBorderStyle = "None"; $f.BackColor = "DarkGreen"; $f.StartPosition = "Manual"; $f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.Add_Shown({ $f.Activate() }); $f.ShowDialog()'
+  Start-Sleep 6; Shot "oyun-1-tam-ekran"
+  Check "Tam ekranda katman gizli" ([V]::Visible($Main.Id) -eq 0) "($seen -> $([V]::Visible($Main.Id)) pencere)"
+  $p = $proc; $p.Refresh(); $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p.Refresh()
+  Check "Oyun sırasında CPU 0" (($p.TotalProcessorTime.TotalMilliseconds - $c0) -lt 20) "$($p.TotalProcessorTime.TotalMilliseconds - $c0) ms / 5 sn"
+  Ram "oyun"
+  Stop-Process -Id $game.Id -Force; Start-Sleep 2; Shot "oyun-2-sonra"
+  Check "Oyundan sonra katman geri geldi" ([V]::Visible($Main.Id) -ge 2) "$([V]::Visible($Main.Id)) pencere"
+  [void][V]::MoveWindow($probeWnd, 60, 28, 620, 420, $true); Start-Sleep 1 # ölçülen yer: çıkışta eski konumuna dönmeli
 
   Write-Host "2) Ctrl+Shift+Alt+W"
   [V]::Emergency(); $t = Wait-Gone
-  Check "1 saniye içinde kapandı" ($t -lt 1500) "$t ms"; Shot "2-geri-dondu"; Compare-Restored "Kısayol"
+  Check "1 saniye içinde kapandı" ($t -lt 1000) "$t ms"; Shot "2-geri-dondu"; Compare-Restored "Kısayol"
 
   Write-Host "3) Görev Yöneticisi'nden zorla sonlandırma"
   [void](Start-Mac @("--no-boot")); Stop-Process -Id $Main.Id -Force; $t = Wait-Gone

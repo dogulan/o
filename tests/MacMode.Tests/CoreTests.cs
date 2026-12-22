@@ -234,9 +234,51 @@ public class IconShapeTests
     }
 
     [Fact]
+    public void TinyIconInsideFrameIsSparse()
+    {
+        bool Framed(int x, int y) => x is 1 or 62 || y is 1 or 62 || (x is > 27 and < 37 && y is > 27 and < 37);
+        Assert.True(IconShape.Analyze(Paint(64, Framed, 90), 64, 64).Sparse);
+        Assert.False(IconShape.Analyze(Paint(64, (x, y) => x > 8 && y > 8, 90), 64, 64).Sparse);
+    }
+
+    [Fact]
     public void WhiteGlyphNeedsDarkPlateAndEmptyIsSafe()
     {
         Assert.True(IconShape.Analyze(Paint(32, (x, _) => x is > 10 and < 16, 255), 32, 32).Light);
         Assert.Equal(IconShape.Default, IconShape.Analyze(new byte[16 * 16 * 4], 16, 16));
     }
+}
+
+public class FullscreenTests
+{
+    private static readonly (int, int, int, int) Screen = (0, 0, 1920, 1080);
+
+    [Fact]
+    public void OnlyWholeScreenWindowsCount()
+    {
+        Assert.True(Fullscreen.Covers((0, 0, 1920, 1080), Screen, false));
+        Assert.True(Fullscreen.Covers((-8, -8, 1928, 1088), Screen, false));
+        Assert.False(Fullscreen.Covers((-8, -8, 1928, 1088), Screen, true)); // sıradan büyütülmüş pencere
+        Assert.False(Fullscreen.Covers((0, 28, 1920, 1080), Screen, false));
+        Assert.False(Fullscreen.Covers((0, 0, 1920, 1080), (1920, 0, 3840, 1080), false)); // öbür ekran
+    }
+}
+
+public class SearchQueryTests
+{
+    [Fact]
+    public void QuotesAndWildcardsCannotEscapeTheQuery()
+    {
+        Assert.Equal(["rapor", "2026", "OR", "x"], SearchQuery.Words("rapor' 2026\") OR %x*--"));
+        Assert.Empty(SearchQuery.Words("'\"*%"));
+        var sql = SearchQuery.Sql(SearchQuery.Words("özet ' OR 1=1"), 5);
+        Assert.Contains("CONTAINS(System.FileName, '\"özet*\"') AND CONTAINS(System.FileName, '\"OR*\"')", sql);
+    }
+
+    [Theory]
+    [InlineData("file:C:/Users/a/özet 1.txt", @"C:\Users\a\özet 1.txt")]
+    [InlineData("file:///C:/x.txt", @"C:\x.txt")]
+    [InlineData("mapi://abc", null)]
+    [InlineData(null, null)]
+    public void UrlBecomesPath(string? url, string? path) => Assert.Equal(path, SearchQuery.PathFromUrl(url));
 }

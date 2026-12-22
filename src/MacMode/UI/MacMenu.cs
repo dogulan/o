@@ -59,7 +59,8 @@ internal sealed class MacMenu : Popover
                 texts.Add(s);
             }
             dock.Children.Add(title);
-            var row = new Border { Height = e.Header ? 20 : 23, CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 0, 10, 0), Child = dock, Background = Brushes.Transparent };
+            var row = new HitBorder { Height = e.Header ? 20 : 23, CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 0, 10, 0), Child = dock, Background = Brushes.Transparent };
+            System.Windows.Automation.AutomationProperties.SetName(row, e.Title);
             var index = _rows.Count;
             row.MouseEnter += (_, _) => Select(index);
             row.MouseLeave += (_, _) => { if (_selected == index) Select(-1); };

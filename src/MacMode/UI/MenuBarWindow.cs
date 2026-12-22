@@ -18,6 +18,7 @@ internal sealed class MenuBarWindow : ShellWindow
 
     private readonly MonitorInfo _monitor;
     private readonly Engine _engine;
+    public string Device => _monitor.Device;
     private readonly StackPanel _left = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
     private readonly StackPanel _right = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0) };
     private readonly TextBlock _appName, _clock;

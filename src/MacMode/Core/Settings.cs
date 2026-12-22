@@ -19,6 +19,8 @@ public sealed class Settings
     /// <summary>Gömülü duvar kağıdı adı ya da bir resim dosyasının tam yolu.</summary>
     public string Wallpaper { get; set; } = "Alacakaranlik";
     public bool ChangeCursors { get; set; } = true;
+    /// <summary>false = siyah kenarlı beyaz, true = macOS'un beyaz kenarlı siyah imleci.</summary>
+    public bool BlackCursor { get; set; }
     public bool SystemSounds { get; set; } = true;
     public bool VolumePop { get; set; } = true;
 
@@ -29,7 +31,6 @@ public sealed class Settings
     public List<string>? DockPinned { get; set; }
 
     public bool TrafficLights { get; set; } = true;
-    public bool RoundedCorners { get; set; } = true;
     public bool GameMode { get; set; } = true;
     public bool Installed { get; set; }
 

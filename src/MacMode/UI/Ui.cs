@@ -215,19 +215,20 @@ internal sealed class MacSlider : Grid
     public event Action? Released;
     public bool Dragging => IsMouseCaptured;
 
-    public MacSlider(string glyph, double height = 24)
+    /// <param name="accent">Vurgu renkli dolgu (açık renkli pencere zemininde beyaz görünmez)</param>
+    public MacSlider(string glyph, double height = 24, bool accent = false)
     {
         Height = height;
         _min = height;
         Background = Brushes.Transparent;
         var r = new CornerRadius(height / 2);
-        _fill = new Border { CornerRadius = r, Background = Theme.White, HorizontalAlignment = HorizontalAlignment.Left };
+        _fill = new Border { CornerRadius = r, Background = accent ? Theme.Accent : Theme.White, HorizontalAlignment = HorizontalAlignment.Left };
         _knob = new Border
         {
             Width = height, Height = height, CornerRadius = r, Background = Theme.White, HorizontalAlignment = HorizontalAlignment.Left,
             BorderBrush = Theme.B(0x1E000000), BorderThickness = new Thickness(.8), Effect = new DropShadowEffect { BlurRadius = 5, ShadowDepth = .5, Opacity = .28 },
         };
-        _icon = Glyph.Make(glyph, height * .66, Theme.B(0x99000000));
+        _icon = Glyph.Make(glyph, height * .66, accent ? Theme.White : Theme.B(0x99000000));
         _icon.HorizontalAlignment = HorizontalAlignment.Left;
         _icon.Margin = new Thickness(height * .2, 0, 0, 0);
         _icon.IsHitTestVisible = false;

@@ -119,6 +119,7 @@ internal static class Hotkeys
 {
     private static HwndSource? _source;
     private static readonly Dictionary<int, Action> Actions = [];
+    private static readonly Dictionary<uint, int> Named = [];
     private static int _next = 100;
     private static List<int>? _keys;
 
@@ -137,7 +138,19 @@ internal static class Hotkeys
         }
     }
 
-    public static bool Register(uint mods, uint vk, Action a) => Add(mods, vk, a) != 0;
+    public static bool Register(uint mods, uint vk, Action a)
+    {
+        var id = Add(mods, vk, a);
+        if (id != 0) Named[vk] = id;
+        return id != 0;
+    }
+
+    public static void Unregister(uint vk)
+    {
+        if (!Named.Remove(vk, out var id)) return;
+        Native.UnregisterHotKey(Hwnd, id);
+        Actions.Remove(id);
+    }
 
     private static int Add(uint mods, uint vk, Action a)
     {

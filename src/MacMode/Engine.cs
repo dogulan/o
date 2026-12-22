@@ -23,7 +23,7 @@ internal sealed class Engine
     private DockModel? _dock;
     private LaunchpadWindow? _launchpad;
     private int _day = DateTime.Today.Day;
-    private DispatcherTimer? _clock, _displayDebounce, _layout;
+    private DispatcherTimer? _clock, _displayDebounce, _layout, _trim;
     private bool _bootVisible;
 
     public StatusService Status { get; private set; } = null!;
@@ -31,7 +31,13 @@ internal sealed class Engine
     public AppIndex Apps { get; } = new();
     public RecycleBin Trash { get; private set; } = null!;
     private bool _stopping, _systemChanged;
-    private readonly bool _gameMode = false;
+    /// <summary>Tam ekran uygulama/oyun olan ekran; null = yok.</summary>
+    private string? _fullscreen;
+    private IntPtr _fullscreenWindow;
+    private TrafficLightWindow? _lights;
+    private SpotlightWindow? _spotlight;
+    private SettingsWindow? _settingsWindow;
+    private string? _spotlightHotkey;
     private RECT? _workArea;
 
     public Engine(Settings settings)
@@ -102,6 +108,7 @@ internal sealed class Engine
         }
         if (_stopping) return;
         MeasureWindows();
+        TrimSoon();
         Program.Ready.Set();
         Log.Info($"Mac Mode hazır ({clock.ElapsedMilliseconds} ms)");
     }
@@ -124,10 +131,11 @@ internal sealed class Engine
             if (!PrimaryOnly) Taskbar.SetState(Taskbar.AutoHide); // ayrılan alanı serbest bırakır
             _guard = new TaskbarGuard(secondary: !PrimaryOnly);
         });
-        yield return ("Durum servisleri", 0.6, () =>
+        yield return ("Duvar kağıdı, imleç ve sesler", 0.55, ApplyLook);
+        yield return ("Durum servisleri", 0.65, () =>
         {
             Theme.Refresh(Settings.Appearance);
-            Glass.LoadWallpaper(CurrentWallpaper());
+            Glass.LoadWallpaper(Settings.ChangeWallpaper ? WallpaperFile() : CurrentWallpaper());
             Status = new StatusService();
             Tracker = new WindowTracker();
             Trash = new RecycleBin();
@@ -138,8 +146,10 @@ internal sealed class Engine
             Apps.Loaded += () => Application.Current?.Dispatcher.BeginInvoke(() => { if (!_stopping) _dock.EnsureDefaults(SaveSettings); });
             _ = Apps.LoadAsync();
             Status.Changed += () => _bars.ForEach(b => b.RefreshStatus());
-            Status.VolumeChangedExternally += () => { if (Settings.VolumePop && !_gameMode) SoundController.Play("pop"); };
+            Status.VolumeChangedExternally += () => { if (Settings.VolumePop && _fullscreen == null) SoundController.Play("pop"); };
             Tracker.ActiveChanged += OnActiveChanged;
+            Tracker.ActiveMoved += _ => OnActiveMoved();
+            Tracker.WindowsChanged += OnActiveMoved;
             Popover.KeepAbove = () => _bars.Select(b => b.Hwnd);
             Popover.CurrentChanged += () => _bars.ForEach(b => b.RefreshHighlight());
         });
@@ -150,7 +160,45 @@ internal sealed class Engine
             BuildShell();
             StartClock();
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+            RegisterSpotlight();
+            OnActiveMoved();
         });
+    }
+
+    // ---- Duvar kağıdı, imleç, ses ----
+
+    private string? WallpaperFile() => WallpaperPath(Settings.Wallpaper);
+
+    /// <summary>Gömülü ad → çıkarılmış dosya; tam yol → kendisi.</summary>
+    public static string? WallpaperPath(string name) =>
+        Path.IsPathRooted(name) ? File.Exists(name) ? name : AppPaths.Extract("wallpapers/Alacakaranlik.jpg") : AppPaths.Extract($"wallpapers/{name}.jpg");
+
+    private void ApplyLook()
+    {
+        if (Settings.ChangeWallpaper) Log.Try("Duvar kağıdı", () => { if (WallpaperFile() is { } w) WallpaperController.Apply(w, PrimaryOnly); });
+        if (Settings.ChangeCursors) Log.Try("İmleçler", () => CursorController.Apply(Settings.BlackCursor));
+        if (Settings.SystemSounds) Log.Try("Ses şeması", SoundController.Apply);
+    }
+
+    /// <summary>Ayarlar penceresinden: değişikliği hemen uygular. Kapatılan özellik özgün Windows hâline döner.</summary>
+    public void ApplySettings(bool look = false, bool shell = false)
+    {
+        SaveSettings();
+        if (look)
+        {
+            // Açılışta kapalı olan bir özellik şimdi açıldıysa önce yedeği alınır.
+            SystemState.Update(s =>
+            {
+                if (Settings.ChangeWallpaper && s.Wallpaper == null) WallpaperController.Capture(s);
+                if (Settings.SystemSounds && !SoundController.IsCaptured(s)) SoundController.Capture(s);
+                s.Cursors |= Settings.ChangeCursors;
+            });
+            SystemState.Revert(wallpaper: !Settings.ChangeWallpaper, cursors: !Settings.ChangeCursors, sounds: !Settings.SystemSounds);
+            ApplyLook();
+            Glass.LoadWallpaper(Settings.ChangeWallpaper ? WallpaperFile() : CurrentWallpaper());
+        }
+        if (look || shell) { Theme.Refresh(Settings.Appearance); Rebuild(); }
+        OnActiveMoved();
     }
 
     private static string? CurrentWallpaper()
@@ -181,9 +229,8 @@ internal sealed class Engine
 
     private void ShowShell()
     {
-        if (_gameMode) return;
-        _bars.ForEach(b => b.Show());
-        _docks.ForEach(d => d.Show());
+        foreach (var b in _bars) if (b.Device != _fullscreen) b.Show();
+        foreach (var d in _docks) if (d.Device != _fullscreen) d.Show();
     }
 
     private void Reserve(IntPtr hwnd, uint edge, MonitorInfo m, int size)
@@ -205,6 +252,9 @@ internal sealed class Engine
         _reserved.Clear();
         _workArea = null;
         _launchpad?.Close();
+        _spotlight?.Close();
+        _lights?.Close();
+        _lights = null;
         _docks.ForEach(d => d.Close());
         _docks.Clear();
         _bars.ForEach(b => b.Close());
@@ -214,7 +264,7 @@ internal sealed class Engine
     private void Rebuild()
     {
         if (_stopping) return;
-        Log.Try("Yeniden kur", () => { TearDownShell(); BuildShell(); });
+        Log.Try("Yeniden kur", () => { TearDownShell(); BuildShell(); OnActiveMoved(); });
     }
 
     private void OnExplorerRestarted()
@@ -245,11 +295,15 @@ internal sealed class Engine
     /// <summary>Dakikada bir, tam dakika başında uyanır.</summary>
     private void StartClock()
     {
-        void Arm() => _clock!.Interval = TimeSpan.FromMilliseconds(60050 - DateTime.Now.TimeOfDay.TotalMilliseconds % 60000);
-        _clock = Timer(1000, () => { Arm(); Minute(); });
-        Arm();
-        _clock.Start();
+        _clock = Timer(1000, () => { ArmClock(); Minute(); });
+        ArmClock();
         SystemEvents.TimeChanged += OnTimeChanged;
+    }
+
+    private void ArmClock()
+    {
+        _clock!.Interval = TimeSpan.FromMilliseconds(60050 - DateTime.Now.TimeOfDay.TotalMilliseconds % 60000);
+        _clock.Start();
     }
 
     private void Minute()
@@ -273,6 +327,67 @@ internal sealed class Engine
         ActiveAppName = w == null ? "Finder" : AppName(w);
         Popover.CloseCurrent();
         _bars.ForEach(b => b.RefreshApp());
+        OnActiveMoved();
+    }
+
+    // ---- Tam ekran / oyun kipi ve trafik ışıkları ----
+
+    /// <summary>Etkin pencere değişti, taşındı ya da boyutlandı.</summary>
+    private void OnActiveMoved()
+    {
+        if (_stopping || _bars.Count == 0) return;
+        SetFullscreen(Settings.GameMode ? FullscreenDevice() : null);
+        if (!Settings.TrafficLights || _bootVisible) { _lights?.Close(); _lights = null; return; }
+        _lights ??= new TrafficLightWindow();
+        _lights.Follow(_fullscreen == null ? Tracker.Active : IntPtr.Zero, ScreenOf);
+    }
+
+    /// <summary>Pencerenin ekranı; Mac Mode o ekranı kaplamıyorsa null.</summary>
+    private MonitorInfo? ScreenOf(IntPtr h) =>
+        Monitors.Get(Native.MonitorFromWindow(h, 2)) is { } m && (!PrimaryOnly || m.Primary) ? m : null;
+
+    private string? FullscreenDevice()
+    {
+        if (Covered(Tracker.Active) is { } d) { _fullscreenWindow = Tracker.Active; return d; }
+        // İkinci ekranda çalışırken birinci ekrandaki oyun/video tam ekran kalabilir
+        if (Covered(_fullscreenWindow) is { } old && (Tracker.Active == IntPtr.Zero || ScreenOf(Tracker.Active)?.Device != old)) return old;
+        _fullscreenWindow = IntPtr.Zero;
+        return null;
+    }
+
+    /// <summary>Pencere bir ekranın tamamını kaplıyorsa o ekran.</summary>
+    private string? Covered(IntPtr h)
+    {
+        if (h == IntPtr.Zero || !Native.IsWindowVisible(h) || Native.IsIconic(h) || Native.IsCloaked(h) || ScreenOf(h) is not { } m) return null;
+        var caption = ((long)Native.GetWindowLongPtr(h, Native.GWL_STYLE) & Native.WS_CAPTION) == Native.WS_CAPTION;
+        var (r, b) = (Native.VisibleBounds(h), m.Bounds);
+        return Fullscreen.Covers((r.Left, r.Top, r.Right, r.Bottom), (b.Left, b.Top, b.Right, b.Bottom), caption && Native.IsZoomed(h)) ? m.Device : null;
+    }
+
+    /// <summary>
+    /// Oyun kipi: o ekrandaki çubuk ve Dock gizlenir, saat ve durum sorguları durur, bellek işletim sistemine bırakılır.
+    /// Bu sırada çalışan tek şey, pencere değişimini bekleyen (CPU harcamayan) olay dinleyicisidir.
+    /// </summary>
+    private void SetFullscreen(string? device)
+    {
+        if (device == _fullscreen) return;
+        _fullscreen = device;
+        Log.Info(device == null ? "Tam ekran bitti" : "Tam ekran uygulama: katman gizlendi");
+        Popover.CloseCurrent();
+        _launchpad?.Dismiss();
+        foreach (var b in _bars) if (b.Device == device) b.Hide();
+        foreach (var d in _docks) if (d.Device == device) d.Hide();
+        if (device != null)
+        {
+            if (_bars.All(b => b.Device == device)) _clock?.Stop();
+            UnregisterSpotlight(); // Alt+Space oyuna kalsın
+            Native.SetProcessWorkingSetSize(Native.GetCurrentProcess(), -1, -1);
+            return;
+        }
+        if (!_bootVisible) ShowShell();
+        RegisterSpotlight();
+        ArmClock();
+        Minute();
     }
 
     /// <summary>Store uygulamalarında exe adı anlamsızdır; dizindeki adı kullanılır.</summary>
@@ -283,8 +398,8 @@ internal sealed class Engine
     {
         if (_launchpad != null) { _launchpad.Dismiss(); return; }
         Popover.CloseCurrent();
-        _launchpad = new LaunchpadWindow(m, this);
-        _launchpad.Closed += (_, _) => _launchpad = null;
+        _launchpad = new LaunchpadWindow(m, this) { Cancelled = ReturnFocus() };
+        _launchpad.Closed += (_, _) => { _launchpad = null; TrimSoon(); };
         _launchpad.Open();
     }
 
@@ -308,8 +423,52 @@ internal sealed class Engine
     }
 
     public void SaveSettings() => Log.Try("Ayarları kaydet", () => Settings.Save(AppPaths.Settings));
-    public void OpenSettings() { }
-    public void ToggleSpotlight(MonitorInfo m) { }
+
+    public void OpenSettings()
+    {
+        if (_settingsWindow != null) { _settingsWindow.Present(); return; }
+        _settingsWindow = new SettingsWindow(Screens.FirstOrDefault(m => m.Handle == Monitors.FromCursor().Handle) ?? Monitors.Primary(), this);
+        _settingsWindow.Closed += (_, _) => { _settingsWindow = null; TrimSoon(); };
+        _settingsWindow.Present();
+    }
+
+    public void ToggleSpotlight(MonitorInfo m)
+    {
+        if (_spotlight != null) { _spotlight.Dismiss(); return; }
+        Popover.CloseCurrent();
+        _launchpad?.Dismiss();
+        _spotlight = new SpotlightWindow(m, this) { Cancelled = ReturnFocus() };
+        _spotlight.Closed += (_, _) => { _spotlight = null; TrimSoon(); };
+        _spotlight.Open();
+    }
+
+    public void ResetDock()
+    {
+        Settings.DockPinned = null;
+        _dock!.EnsureDefaults(SaveSettings);
+    }
+
+    /// <summary>Kullanılabilen Spotlight kısayolu; ikisi de başka uygulamadaysa null.</summary>
+    public string? SpotlightHotkey => _spotlightHotkey;
+
+    private void RegisterSpotlight()
+    {
+        if (_spotlightHotkey != null) return;
+        void Open() => ToggleSpotlight(Screens.FirstOrDefault(m => m.Handle == Monitors.FromCursor().Handle) ?? Monitors.Primary());
+        if (Hotkeys.Register(Native.MOD_ALT | Native.MOD_NOREPEAT, 0x20, Open)) _spotlightHotkey = "Alt+Space";
+        else if (Hotkeys.Register(Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, 0x20, Open)) _spotlightHotkey = "Ctrl+Alt+Space";
+        if (_spotlightHotkey != "Alt+Space") Log.Info("Alt+Space başka bir uygulamada; Spotlight kısayolu: " + (_spotlightHotkey ?? "yok"));
+    }
+
+    private void UnregisterSpotlight() { Hotkeys.Unregister(0x20); _spotlightHotkey = null; }
+
+    /// <summary>Mac Mode'u kapatıp yeniden açar (ekran düzeni gibi baştan kurulması gereken ayarlar için).</summary>
+    public void Relaunch()
+    {
+        SaveSettings();
+        Process.Start(new ProcessStartInfo(AppPaths.Exe, $"--after {Environment.ProcessId}") { UseShellExecute = false })?.Dispose();
+        RequestExit("yeniden başlatma");
+    }
 
     private static void StartWatchdog() => Log.Try("Bekçi", () =>
         Process.Start(new ProcessStartInfo(AppPaths.Exe, $"--watchdog {Environment.ProcessId}") { UseShellExecute = false, CreateNoWindow = true })?.Dispose());
@@ -322,11 +481,41 @@ internal sealed class Engine
         if (_stopping) return;
         _stopping = true;
         var sw = Stopwatch.StartNew();
+        Program.Ready.Reset();
+        _guard?.Dispose(); // görev çubuğunu yeniden gizlemesin
+        // Kullanıcı Windows'u hemen görsün: geri yükleme, arayüz kapanırken yan iş parçacığında ilerler.
+        var restore = new Thread(() => { if (_systemChanged) Log.Try("Geri yükle", () => SystemState.Restore()); }) { Name = "Geri yükleme" };
+        restore.SetApartmentState(ApartmentState.STA);
+        restore.Start();
         Log.Try("Modülleri kapat", CloseModules);
-        if (_systemChanged) Log.Try("Geri yükle", () => SystemState.Restore());
+        var ui = sw.ElapsedMilliseconds;
+        restore.Join();
+        Log.Info($"Kapandı ({sw.ElapsedMilliseconds} ms, arayüz {ui} ms)");
         _emergency.MarkExited();
-        Log.Info($"Kapandı ({sw.ElapsedMilliseconds} ms)");
-        Application.Current.Shutdown();
+        // Her şey geri yüklendi ve kaydedildi: çalışma zamanının kapanış beklemelerini atla, bellek anında boşalsın.
+        Native.TerminateProcess(Native.GetCurrentProcess(), 0);
+    }
+
+    /// <summary>Büyük pencereler (Launchpad, Spotlight, Ayarlar) kapandıktan sonra belleği geri verir.</summary>
+    public void TrimSoon()
+    {
+        _trim ??= Timer(3000, () =>
+        {
+            _trim!.Stop();
+            GC.Collect();
+            GC.WaitForPendingFinalizers(); // bit eşlem tanıtıcıları
+            GC.Collect();
+            Native.SetProcessWorkingSetSize(Native.GetCurrentProcess(), -1, -1);
+        });
+        _trim.Stop();
+        _trim.Start();
+    }
+
+    /// <summary>Launchpad ya da Spotlight seçim yapılmadan kapanınca odak önceki uygulamaya döner.</summary>
+    private Action ReturnFocus()
+    {
+        var previous = Native.GetForegroundWindow();
+        return () => { if (!_stopping && previous != IntPtr.Zero && Native.IsWindow(previous) && !Native.IsIconic(previous)) Native.SetForegroundWindow(previous); };
     }
 
     private void CloseModules()
@@ -335,8 +524,10 @@ internal sealed class Engine
         _clock?.Stop();
         _displayDebounce?.Stop();
         _layout?.Stop();
+        _trim?.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         SystemEvents.TimeChanged -= OnTimeChanged;
+        _settingsWindow?.Close();
         TearDownShell();
         Popover.Shutdown();
         Hotkeys.Shutdown();

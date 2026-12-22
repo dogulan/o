@@ -1,0 +1,280 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using MacMode.Core;
+using MacMode.Interop;
+using MacMode.Sys;
+
+namespace MacMode.UI;
+
+/// <summary>macOS Sistem Ayarları görünümünde Mac Mode tercihleri. Değişiklikler anında uygulanır.</summary>
+internal sealed class SettingsWindow : MacWindow
+{
+    private const double Wide = 700, Tall = 500, Side = 190;
+    private readonly Engine _engine;
+    private readonly MonitorInfo _monitor;
+    private readonly ScrollViewer _page = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+    private readonly TextBlock _title;
+    private readonly List<(Border Row, TextBlock Text, string Name, Func<UIElement> Build)> _tabs = [];
+    private readonly DispatcherTimer _apply = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private int _current;
+
+    private Settings S => _engine.Settings;
+
+    public SettingsWindow(MonitorInfo m, Engine engine) : base(topmost: false)
+    {
+        (_engine, _monitor) = (engine, m);
+        Title = "Mac Mode Ayarları";
+        Theme.Refresh(S.Appearance);
+        _title = Ui.Text("", 15, Theme.Text, FontWeights.Bold);
+        _title.Margin = new Thickness(20, 14, 0, 8);
+        _apply.Tick += (_, _) => { _apply.Stop(); _engine.ApplySettings(shell: true); };
+        Closed += (_, _) => { if (_apply.IsEnabled) { _apply.Stop(); _engine.SaveSettings(); } };
+
+        var side = new StackPanel { Margin = new Thickness(10, 44, 10, 10) };
+        void Tab(string name, uint color, string glyph, Func<UIElement> build)
+        {
+            var text = Ui.Text(name, 13, Theme.Text, FontWeights.Medium);
+            var icon = new Border { Width = 21, Height = 21, CornerRadius = new CornerRadius(5), Background = Theme.B(color), Margin = new Thickness(0, 0, 9, 0), Child = Glyph.Make(glyph, 14, Theme.White) };
+            var row = new HitBorder { Height = 31, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 0, 8, 0), Background = Brushes.Transparent, Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, text } } };
+            System.Windows.Automation.AutomationProperties.SetName(row, name);
+            var index = _tabs.Count;
+            row.MouseLeftButtonDown += (_, e) => { e.Handled = true; Go(index); };
+            _tabs.Add((row, text, name, build));
+            side.Children.Add(row);
+        }
+        Tab("Genel", 0xFF8E8E93, "control", General);
+        Tab("Duvar Kağıdı", 0xFF32ADE6, "sun", WallpaperPage);
+        Tab("Dock", 0xFF1C1C1E, "window", DockPage);
+        Tab("Ses ve İmleç", 0xFFFF2D55, "speaker", SoundPage);
+        Tab("Pencere ve Oyun", 0xFF5856D6, "play", WindowsPage);
+        Tab("Kısayollar", 0xFF636366, "lock", Shortcuts);
+        Tab("Mac Mode", 0xFF0A7AFF, "check", AppPage);
+
+        var content = new DockPanel { Children = { _title, _page } };
+        DockPanel.SetDock(_title, Dock.Top);
+        var sideBack = new Border { Width = Side, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(12, 0, 0, 12), Background = Theme.Dark ? Theme.B(0x14FFFFFF) : Theme.B(0x0D000000), BorderBrush = Theme.Hairline, BorderThickness = new Thickness(0, 0, .8, 0), Child = side };
+        content.Margin = new Thickness(Side, 0, 0, 6);
+        Build(m, new Grid { Children = { sideBack, content } }, Wide, lights: true, height: Tall);
+        Go(0);
+    }
+
+    private void Go(int i)
+    {
+        _current = i;
+        for (var n = 0; n < _tabs.Count; n++)
+        {
+            _tabs[n].Row.Background = n == i ? Theme.Accent : Brushes.Transparent;
+            _tabs[n].Text.Foreground = n == i ? Theme.White : Theme.Text;
+        }
+        _title.Text = _tabs[i].Name;
+        _page.Content = _tabs[i].Build();
+        _page.ScrollToTop();
+    }
+
+    private void Reload() => Go(_current);
+
+    // ---- Yapı taşları ----
+
+    private static StackPanel Page(params UIElement[] groups)
+    {
+        var p = new StackPanel { Margin = new Thickness(20, 4, 20, 16) };
+        foreach (var g in groups) p.Children.Add(g);
+        return p;
+    }
+
+    private static Border Group(params UIElement[] rows)
+    {
+        var p = new StackPanel();
+        for (var i = 0; i < rows.Length; i++)
+        {
+            if (i > 0) p.Children.Add(new Border { Height = 1, Background = Theme.Hairline, Margin = new Thickness(12, 0, 12, 0), Opacity = .6 });
+            p.Children.Add(rows[i]);
+        }
+        return new Border { CornerRadius = new CornerRadius(9), Background = Theme.Card, BorderBrush = Theme.Hairline, BorderThickness = new Thickness(.8), Margin = new Thickness(0, 0, 0, 14), Child = p };
+    }
+
+    private static Grid Row(string title, string? detail, FrameworkElement? control)
+    {
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Text(title, 13, Theme.Text) } };
+        if (detail != null) texts.Children.Add(new TextBlock { Text = detail, FontSize = 11, Foreground = Theme.SubText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+        var g = new Grid { Margin = new Thickness(12, 8, 12, 8), MinHeight = 24, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } }, Children = { texts } };
+        if (control != null)
+        {
+            control.VerticalAlignment = VerticalAlignment.Center;
+            control.Margin = new Thickness(14, 0, 0, 0);
+            // Denetim, pencereyi sürüklemeye başlatmasın
+            control.MouseLeftButtonDown += (_, e) => e.Handled = true;
+            Grid.SetColumn(control, 1);
+            g.Children.Add(control);
+        }
+        return g;
+    }
+
+    private static Border Segments(string[] names, int selected, Action<int> changed)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        var parts = new List<Border>();
+        void Paint() { for (var i = 0; i < parts.Count; i++) parts[i].Background = i == selected ? Theme.Dark ? Theme.B(0x59FFFFFF) : Theme.White : Brushes.Transparent; }
+        for (var i = 0; i < names.Length; i++)
+        {
+            var n = i;
+            var b = new HitBorder { CornerRadius = new CornerRadius(5), Padding = new Thickness(11, 3, 11, 4), Child = Ui.Text(names[i], 12, Theme.Text) };
+            System.Windows.Automation.AutomationProperties.SetName(b, names[i]);
+            Ui.OnClick(b, () => { if (selected == n) return; selected = n; Paint(); changed(n); });
+            parts.Add(b);
+            panel.Children.Add(b);
+        }
+        Paint();
+        return new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(2), Background = Theme.Dark ? Theme.B(0x24FFFFFF) : Theme.B(0x14000000), Child = panel };
+    }
+
+    private MacSlider Slider(string glyph, double value, double min, double max, Action<double> set)
+    {
+        var s = new MacSlider(glyph, 20, accent: true) { Width = 190, Value = (value - min) / (max - min) };
+        s.Changed += v => { set(min + v * (max - min)); _apply.Stop(); _apply.Start(); };
+        return s;
+    }
+
+    private Border Switch(bool on, Action<bool> set, bool look = false, bool shell = false) => Ui.Toggle(on, v => { set(v); _engine.ApplySettings(look, shell); });
+
+    // ---- Sayfalar ----
+
+    private StackPanel General()
+    {
+        var list = new List<UIElement>
+        {
+            Group(
+                Row("Açılış animasyonu", "Apple logosu ve ilerleme çubuğu", Switch(S.BootAnimation, v => S.BootAnimation = v)),
+                Row("Açılış sesi", null, Switch(S.StartupChime, v => S.StartupChime = v)),
+                Row("Oturum açılınca başlat", "Windows açıldığında doğrudan Mac Mode'a geç", Ui.Toggle(Installer.AutoStart, on => Log.Try("Otomatik başlatma", () => Installer.SetAutoStart(on))))),
+            Group(Row("Görünüm", "Otomatik: Windows'un açık/koyu temasını izler", Segments(["Otomatik", "Açık", "Koyu"], (int)S.Appearance, i =>
+            {
+                S.Appearance = (Appearance)i;
+                _engine.ApplySettings(shell: true);
+                // Renkler pencere kurulurken okunur
+                Close();
+                _engine.OpenSettings();
+            }))),
+        };
+        var screens = Monitors.All().Count;
+        var apply = Ui.Button("Şimdi Yeniden Aç", _engine.Relaunch, primary: true);
+        var note = Group(Row("Yeni ekran düzeni", "Mac Mode kapanıp yeniden açılınca geçerli olur", apply));
+        var group = Group(
+            Row("Ekranlar", screens == 1 ? "Şu anda tek ekran bağlı" : $"{screens} ekran bağlı", Segments(["Tüm Ekranlar", "Yalnızca Ana Ekran"], (int)S.Monitors, i =>
+            {
+                S.Monitors = (MonitorMode)i;
+                _engine.SaveSettings();
+                note.Visibility = screens > 1 ? Visibility.Visible : Visibility.Collapsed;
+            })));
+        note.Visibility = Visibility.Collapsed;
+        list.Add(group);
+        list.Add(note);
+        return Page([.. list]);
+    }
+
+    private StackPanel WallpaperPage()
+    {
+        var wrap = new WrapPanel { Margin = new Thickness(8, 8, 8, 8) };
+        void Thumb(string id, string name, string? path)
+        {
+            if (path == null) return;
+            ImageSource? img = null;
+            Log.Try("Küçük resim", () =>
+            {
+                var b = new BitmapImage();
+                b.BeginInit();
+                b.CacheOption = BitmapCacheOption.OnLoad;
+                b.DecodePixelWidth = 280;
+                b.UriSource = new Uri(path);
+                b.EndInit();
+                b.Freeze();
+                img = b;
+            });
+            var on = S.Wallpaper == id;
+            var pic = new Border { Width = 132, Height = 82, CornerRadius = new CornerRadius(8), Background = img == null ? Theme.Card : new ImageBrush(img) { Stretch = Stretch.UniformToFill }, BorderBrush = on ? Theme.Accent : Theme.Hairline, BorderThickness = new Thickness(on ? 3 : .8) };
+            var label = Ui.Text(name, 11.5, on ? Theme.Text : Theme.SubText);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            label.MaxWidth = 130;
+            label.Margin = new Thickness(0, 4, 0, 0);
+            var cell = new HitBorder { Margin = new Thickness(5), Background = Brushes.Transparent, Child = new StackPanel { Children = { pic, label } } };
+            System.Windows.Automation.AutomationProperties.SetName(cell, name);
+            cell.MouseLeftButtonDown += (_, e) => e.Handled = true;
+            Ui.OnClick(cell, () => Choose(id));
+            wrap.Children.Add(cell);
+        }
+        Thumb("Alacakaranlik", "Alacakaranlık", Engine.WallpaperPath("Alacakaranlik"));
+        Thumb("MaviDalga", "Mavi Dalga", Engine.WallpaperPath("MaviDalga"));
+        Thumb("SabahGolu", "Sabah Gölü", Engine.WallpaperPath("SabahGolu"));
+        if (Path.IsPathRooted(S.Wallpaper) && File.Exists(S.Wallpaper)) Thumb(S.Wallpaper, Path.GetFileNameWithoutExtension(S.Wallpaper), S.Wallpaper);
+        return Page(
+            Group(Row("Mac Mode duvar kağıdını kullan", "Kapalıyken kendi duvar kağıdınız kalır. Çıkışta her durumda özgün resim geri gelir.", Switch(S.ChangeWallpaper, v => S.ChangeWallpaper = v, look: true))),
+            Group(wrap),
+            Group(Row("Kendi resminiz", "JPG, PNG, BMP ya da HEIC", Ui.Button("Dosya Seç…", Pick))));
+    }
+
+    private void Choose(string id)
+    {
+        (S.Wallpaper, S.ChangeWallpaper) = (id, true);
+        _engine.ApplySettings(look: true);
+        Reload();
+    }
+
+    private void Pick()
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "Duvar kağıdı seçin", Filter = "Resimler|*.jpg;*.jpeg;*.png;*.bmp;*.heic;*.tif;*.tiff;*.webp" };
+        if (d.ShowDialog(this) == true) Choose(d.FileName);
+    }
+
+    private StackPanel DockPage() => Page(
+        Group(
+            Row("Boyut", null, Slider("window", S.DockIconSize, 32, 96, v => S.DockIconSize = Math.Round(v))),
+            Row("Büyütme", null, Slider("search", S.DockMagnification, 1, 2.5, v => S.DockMagnification = Math.Round(v, 2)))),
+        Group(Row("Dock'u otomatik gizle", "Fare alt kenara gelince görünür", Switch(S.DockAutoHide, v => S.DockAutoHide = v, shell: true))),
+        Group(Row("Dock'u sıfırla", "Sabitlenen uygulamalar ilk hâline döner", Ui.Button("Sıfırla", _engine.ResetDock))),
+        Hint("Uygulama eklemek için .exe ya da kısayolu Dock'a sürükleyin. Çıkarmak için ikonu yukarı sürükleyip bırakın."));
+
+    private static TextBlock Hint(string s) => new() { Text = s, FontSize = 11.5, Foreground = Theme.SubText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 10) };
+
+    private StackPanel SoundPage() => Page(
+        Group(
+            Row("Sistem sesleri", "Bildirim, uyarı ve çöp sepeti sesleri", Switch(S.SystemSounds, v => S.SystemSounds = v, look: true)),
+            Row("Ses düzeyi değişince ses çal", null, Switch(S.VolumePop, v => { S.VolumePop = v; if (v) SoundController.Play("pop"); }))),
+        Group(
+            Row("macOS imleçleri", null, Switch(S.ChangeCursors, v => S.ChangeCursors = v, look: true)),
+            Row("İmleç rengi", null, Segments(["Beyaz", "Siyah"], S.BlackCursor ? 1 : 0, i => { S.BlackCursor = i == 1; _engine.ApplySettings(look: true); }))),
+        Hint(@"Kendi seslerinizi kullanmak için chime.wav, pop.wav, trash.wav, notification.wav ya da alert.wav dosyalarını Mac Mode veri klasöründeki Sounds klasörüne koyun."),
+        OpenFolder());
+
+    private StackPanel WindowsPage() => Page(
+        Group(Row("Trafik ışıkları", "Etkin pencerenin sol üstünde kırmızı, sarı ve yeşil düğmeler", Switch(S.TrafficLights, v => S.TrafficLights = v))),
+        Group(Row("Oyun kipi", "Tam ekran oyun ya da video açılınca Dock ve menü çubuğu gizlenir", Switch(S.GameMode, v => S.GameMode = v))),
+        Hint("Köşe yuvarlama ve pencere gölgelerini Windows 11 kendisi çizer; Mac Mode bu ayarlara dokunmaz."));
+
+    private StackPanel Shortcuts()
+    {
+        Grid Key(string what, string keys) => Row(what, null, new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 3, 8, 4), Background = Theme.Dark ? Theme.B(0x24FFFFFF) : Theme.B(0x14000000), Child = Ui.Text(keys, 12, Theme.Text, FontWeights.Medium) });
+        return Page(
+            Group(Key("Windows Moduna Dön", "Ctrl+Shift+Alt+W"), Key("Spotlight", _engine.SpotlightHotkey ?? "Kullanılamıyor")),
+            Group(Key("Sonucun klasörünü aç (Spotlight)", "Ctrl+Enter"), Key("Launchpad'de sayfa değiştir", "Fare tekeri / Page Up-Down"), Key("Menüler arasında gezin", "← →")),
+            Hint(_engine.SpotlightHotkey == "Alt+Space" ? "" : "Alt+Space başka bir uygulama tarafından kullanılıyor (ör. PowerToys Run)."));
+    }
+
+    private Border OpenFolder() => Group(Row("Veri klasörü", "Özel ikonlar: Icons\\uygulama-adı.png", Ui.Button("Klasörü Aç", () =>
+    {
+        foreach (var d in new[] { AppPaths.CustomIcons, Path.Combine(AppPaths.Data, "Sounds") }) Directory.CreateDirectory(d);
+        Power.Open(AppPaths.Data);
+    })));
+
+    private StackPanel AppPage() => Page(
+        Group(
+            Row("Sürüm", null, Ui.Text(typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "", 13, Theme.SubText)),
+            Row("Windows Moduna Dön", "Görev çubuğu, duvar kağıdı, imleç ve sesler geri gelir", Ui.Button("Geri Dön", () => _engine.RequestExit("Ayarlar"), primary: true))),
+        OpenFolder(),
+        Group(Row("Mac Mode'u kaldır", "Kısayollar, ayarlar ve program dosyaları silinir", Ui.Button("Kaldır…", () =>
+            AlertWindow.Ask(_monitor, "Mac Mode kaldırılsın mı?", "Önce Windows eski hâline getirilir, sonra Mac Mode'un tüm dosyaları silinir.", "Kaldır", () =>
+                Process.Start(new ProcessStartInfo(AppPaths.Exe, "--uninstall") { UseShellExecute = false })?.Dispose())))));
+}

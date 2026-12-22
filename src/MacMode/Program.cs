@@ -32,6 +32,13 @@ internal static class Program
             case "--uninstall": SignalExit(); WaitForOtherInstance(); Installer.Uninstall(); return 0;
         }
 
+        // Yeniden başlatma: eski örnek Windows'u tamamen geri yükleyip kapanana dek bekle
+        if (args.Length > 1 && args[0] == "--after" && uint.TryParse(args[1], out var old) && Native.OpenProcess(0x100000, false, old) is var op && op != IntPtr.Zero)
+        {
+            Native.WaitForSingleObject(op, 10000);
+            Native.CloseHandle(op);
+        }
+
         using var single = new Mutex(false, @"Local\MacMode.Instance");
         if (!Acquire(single, 0))
         {
@@ -62,7 +69,7 @@ internal static class Program
         app.SessionEnding += (_, _) => engine.Stop(); // oturum kapanırken de iz bırakma
         app.Startup += async (_, _) =>
         {
-            try { await engine.StartAsync(boot: settings.BootAnimation && !args.Contains("--no-boot")); }
+            try { await engine.StartAsync(boot: settings.BootAnimation && !args.Contains("--no-boot") && !args.Contains("--after")); }
             catch (Exception e)
             {
                 Log.Error("Başlatma", e);

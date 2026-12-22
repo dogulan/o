@@ -67,7 +67,7 @@ internal sealed class WindowTracker : IDisposable
             default:
                 if (Native.GetAncestor(hwnd, 2) != hwnd) return; // yalnızca üst düzey pencereler
                 if (ev == Native.EVENT_OBJECT_SHOW) WindowShown?.Invoke(hwnd);
-                if (ev is Native.EVENT_SYSTEM_MINIMIZESTART or Native.EVENT_SYSTEM_MINIMIZEEND && hwnd == Active) ActiveMoved?.Invoke(hwnd);
+                if (ev is Native.EVENT_SYSTEM_MINIMIZESTART or Native.EVENT_SYSTEM_MINIMIZEEND) ActiveMoved?.Invoke(hwnd);
                 Queue();
                 break;
         }

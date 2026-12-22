@@ -75,7 +75,13 @@ internal static class IconService
             if (Custom(a.Name) is { } c) { apply(c); return; }
             if (ArtFor(a.Aumid, a.Exe, a.ParsingName) is { } art) { apply(Named(art)); return; }
             if (Cache.TryGetValue(a.Id, out var w) && w.TryGetTarget(out var hit)) { apply(hit); return; }
-            var made = await Task.Run(() => Extract(a.ParsingName, 192));
+            var made = await Task.Run(() =>
+            {
+                var big = Extract(a.ParsingName, 192);
+                if (big.Bitmap != null && !big.Shape.Sparse) return big;
+                var small = Extract(a.ParsingName, 48);
+                return small.Bitmap == null || small.Shape.Sparse ? Extract(a.ParsingName, 32) : small;
+            });
             var img = made is var (bmp, shape) && bmp != null
                 ? IconArt.Plate(bmp, new Rect(shape.X, shape.Y, shape.Width, shape.Height), shape.FullBleed, shape.Light)
                 : IconArt.Get("generic");
@@ -83,6 +89,14 @@ internal static class IconService
             apply(img);
         }
         catch (Exception e) { Log.Error("İkon: " + a.Name, e); apply(IconArt.Get("generic")); }
+    }
+
+    /// <summary>Belgenin Windows'taki ikonu (Spotlight sonuçları).</summary>
+    public static async void LoadFile(string path, bool folder, Action<ImageSource> apply)
+    {
+        if (folder) { apply(Named("folder")); return; }
+        try { apply((await Task.Run(() => Extract(path, 64))).Bitmap ?? IconArt.Get("generic")); }
+        catch (Exception e) { Log.Error("Dosya ikonu", e); }
     }
 
     private static (BitmapSource? Bitmap, IconShape Shape) Extract(string parsingName, int size)

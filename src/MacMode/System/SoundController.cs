@@ -39,6 +39,8 @@ internal static class SoundController
         foreach (var (key, _) in Scheme) snap.Registry.Add(RegistryBackup.Capture(key, ""));
     }
 
+    public static bool IsCaptured(SessionSnapshot s) => s.Registry.Any(r => r.Key == Scheme[0].Key);
+
     public static void Apply()
     {
         foreach (var (key, sound) in Scheme)

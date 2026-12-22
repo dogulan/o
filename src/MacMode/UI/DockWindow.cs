@@ -30,6 +30,7 @@ internal sealed class DockWindow : ShellWindow
 
     private readonly MonitorInfo _monitor;
     private readonly Engine _engine;
+    public string Device => _monitor.Device;
     private readonly DockModel _model;
     private readonly Canvas _canvas = new();
     private readonly Grid _panel = new() { IsHitTestVisible = true };

@@ -1,8 +1,9 @@
 namespace MacMode.Core;
 
 /// <summary>Bir uygulama ikonunun squircle içinde nasıl gösterileceğine karar verir.</summary>
-public readonly record struct IconShape(double X, double Y, double Width, double Height, bool FullBleed, bool Light)
+public readonly record struct IconShape(double X, double Y, double Width, double Height, bool FullBleed, bool Light, bool Sparse = false)
 {
+    // Sparse: büyük boyu olmayan ikonu kabuk, ince çerçeveli boş bir karenin ortasına küçük olarak koyar.
     public static readonly IconShape Default = new(0, 0, 1, 1, false, false);
 
     /// <param name="bgra">Yukarıdan aşağı BGRA</param>
@@ -29,6 +30,6 @@ public readonly record struct IconShape(double X, double Y, double Width, double
         var coverage = solid / (bw * bh);
         var square = Math.Abs(bw - bh) <= .08 * Math.Max(bw, bh);
         var large = Math.Max(bw, bh) >= .6 * Math.Max(w, h);
-        return new(x0 / (double)w, y0 / (double)h, bw / w, bh / h, square && large && coverage > .9, solid > 0 && lum / solid > .86);
+        return new(x0 / (double)w, y0 / (double)h, bw / w, bh / h, square && large && coverage > .9, solid > 0 && lum / solid > .86, large && coverage < .16);
     }
 }

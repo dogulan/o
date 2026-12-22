@@ -28,6 +28,8 @@ internal sealed class LaunchpadWindow : FadeWindow
     private DateTime _lastWheel;
     private bool _closing;
     private readonly Dictionary<int, FrameworkElement> _built = [];
+    /// <summary>Uygulama seçilmeden kapatıldı.</summary>
+    public Action? Cancelled { get; init; }
 
     public LaunchpadWindow(MonitorInfo m, Engine engine) : base(activatable: true)
     {
@@ -86,7 +88,7 @@ internal sealed class LaunchpadWindow : FadeWindow
     {
         if (_closing) return;
         _closing = true;
-        then?.Invoke();
+        if (then != null) then(); else if (IsActive) Cancelled?.Invoke();
         Frames.Run(180, t => _zoom.ScaleX = _zoom.ScaleY = 1 + .07 * Frames.EaseOut(t));
         await FadeTo(0, 170);
         Close();
