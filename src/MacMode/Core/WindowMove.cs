@@ -8,6 +8,9 @@ namespace MacMode.Core;
 /// <param name="After">Yer ayrıldıktan sonra; null = henüz ölçülmedi</param>
 public sealed record WindowMove(long Hwnd, int[] Before, int[]? After = null)
 {
+    /// <summary>Çıkışta pencerenin duracağı yer.</summary>
+    public int[] Target(int[] now, int limit) => ShouldRestore(now, limit) ? Before : now;
+
     /// <param name="limit">Ayrılan alanın yüksekliği (piksel): bundan büyük kayma kullanıcınındır.</param>
     public bool ShouldRestore(int[] now, int limit)
     {

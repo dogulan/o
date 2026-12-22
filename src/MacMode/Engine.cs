@@ -486,9 +486,11 @@ internal sealed class Engine
         Program.Ready.Reset();
         _guard?.Dispose(); // görev çubuğunu yeniden gizlemesin
         // Kullanıcı Windows'u hemen görsün: geri yükleme, arayüz kapanırken yan iş parçacığında ilerler.
-        var restore = new Thread(() => { if (_systemChanged) Log.Try("Geri yükle", () => SystemState.Restore()); }) { Name = "Geri yükleme" };
+        using var planned = new ManualResetEventSlim();
+        var restore = new Thread(() => { if (_systemChanged) Log.Try("Geri yükle", () => SystemState.Restore(planned: planned.Set)); planned.Set(); }) { Name = "Geri yükleme" };
         restore.SetApartmentState(ApartmentState.STA);
         restore.Start();
+        planned.Wait(200); // pencere yerleri, Dock ve çubuk alanı boşalmadan önce okunsun
         Log.Try("Modülleri kapat", CloseModules);
         var ui = sw.ElapsedMilliseconds;
         restore.Join();

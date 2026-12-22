@@ -69,6 +69,7 @@ function State {
     RunOnce        = [bool](Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce" -EA 0).MacModeRestore
     Session        = Test-Path $Session
     ProbeWindow    = if ($probeWnd) { [V]::Rect($probeWnd) }
+    EdgeWindow     = if ($edgeWnd) { [V]::Rect($edgeWnd) }
   }
 }
 function Check([string]$Name, [bool]$Ok, $Detail = "") {
@@ -151,6 +152,10 @@ try {
   Set-Service WSearch -StartupType Manual -EA 0; Start-Service WSearch -EA 0; Write-Host "Windows Search hizmeti: $((Get-Service WSearch -EA 0).Status)"
   $probe = Start-Process notepad -PassThru; Start-Sleep 3
   $probeWnd = (Get-Process notepad -EA 0 | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
+  # Ekranın sağından taşan pencere: Windows, çalışma alanı her değiştiğinde böyle pencereleri içeri çeker
+  $edge = Start-Process notepad -PassThru; Start-Sleep 2; $edge.Refresh(); $edgeWnd = $edge.MainWindowHandle
+  if ($edgeWnd -eq $probeWnd -or -not $edgeWnd) { throw "İkinci deneme penceresi açılamadı" }
+  [void][V]::MoveWindow($edgeWnd, $ScreenW - 560, 200, 620, 300, $true)
   [void][V]::MoveWindow($probeWnd, 60, 0, 620, 420, $true); [void][V]::SetForegroundWindow($probeWnd); Start-Sleep 2
   $script:BeforePixels = Pixels
   $script:Before = State
@@ -174,6 +179,7 @@ try {
 
   Write-Host "1b) Arayüz turu"
   Write-Host "  Pencere: $($Before.ProbeWindow) -> $([V]::Rect($probeWnd))"
+  Write-Host "  Taşan pencere: $($Before.EdgeWindow) -> $([V]::Rect($edgeWnd))"
   Click-Ui "Apple menüsü"; Start-Sleep 1; Shot "tur-1-apple-menu"
   $p = Find-Ui "Düzenle"; [V]::Move($p[0], $p[1]); Start-Sleep 1; Shot "tur-2-duzenle-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
   Click-Ui "Kontrol Merkezi"; Start-Sleep 1; Shot "tur-3-kontrol-merkezi"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400

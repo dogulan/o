@@ -209,6 +209,8 @@ public class WindowMoveTests
         Assert.False(new WindowMove(1, Before, Before).ShouldRestore(Before, 76)); // hiç kaymamış
         Assert.False(new WindowMove(1, Before, []).ShouldRestore(After, 76));      // ölçümde küçültülmüştü
         Assert.True(new WindowMove(1, Before).ShouldRestore(After, 76));           // ölçümden önce çıkıldı
+        Assert.Equal(Before, w.Target(After, 76));
+        Assert.Equal([50, 90, 850, 690], w.Target([50, 90, 850, 690], 76));         // kullanıcının bıraktığı yer korunur
     }
 }
 

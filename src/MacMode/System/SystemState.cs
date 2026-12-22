@@ -58,26 +58,32 @@ internal static class SystemState
     }
 
     /// <param name="onlyOwner">Verilirse yalnızca bu sürecin açtığı oturum geri alınır.</param>
-    public static void Restore(int? onlyOwner = null)
+    /// <param name="planned">Pencere yerleri belirlenince çağrılır; ayrılan ekran alanı ancak bundan sonra boşaltılmalıdır.</param>
+    public static void Restore(int? onlyOwner = null, Action? planned = null)
     {
         using var _ = Lock();
-        RestoreCore(onlyOwner);
+        try { RestoreCore(onlyOwner, planned); }
+        finally { planned?.Invoke(); }
     }
 
-    private static void RestoreCore(int? onlyOwner)
+    private static void RestoreCore(int? onlyOwner, Action? planned = null)
     {
         if (!Pending) return;
         var snap = SessionSnapshot.TryLoad(AppPaths.Session);
         if (onlyOwner != null && snap != null && snap.OwnerPid != onlyOwner) return;
 
+        List<(IntPtr, int[])> windows = [];
+        if (snap != null) Log.Try("Pencere konumları", () => windows = WindowLayout.Plan(snap.Windows, snap.ReservedPixels));
+        planned?.Invoke();
+
         // Sıra önemli: kullanıcı önce görev çubuğunu görmeli.
         Log.Try("Görev çubuğu durumu", () => { if (snap != null) Taskbar.SetState(snap.TaskbarState); });
         Log.Try("Görev çubuğu", Taskbar.Show);
         Log.Try("İmleçler", () => { if (snap?.Cursors != false) CursorController.Restore(); });
-        if (snap != null) Log.Try("Pencere konumları", () => WindowLayout.Restore(snap.Windows, snap.ReservedPixels));
         if (snap?.Wallpaper is { } w) Log.Try("Duvar kağıdı", () => WallpaperController.Restore(w));
         foreach (var r in snap?.Registry ?? []) Log.Try("Kayıt: " + r.Key, () => RegistryBackup.Restore(r));
 
+        Log.Try("Pencere konumları", () => WindowLayout.Hold(windows));
         Log.Try("RunOnce", () => { using var k = Registry.CurrentUser.OpenSubKey(RunOnce, true); k?.DeleteValue(RunOnceName, false); });
         Log.Try("Oturum dosyası", () => File.Delete(AppPaths.Session));
         Log.Info("Windows geri yüklendi");
