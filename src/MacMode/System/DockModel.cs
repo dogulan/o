@@ -49,7 +49,8 @@ internal sealed class DockModel
         var pins = new List<string> { "finder", "launchpad", "browser" };
         foreach (var p in Preferred)
         {
-            var hit = _index.All.FirstOrDefault(a => a.Id.Contains(p, StringComparison.OrdinalIgnoreCase) || a.Exe?.EndsWith("\\" + p, StringComparison.OrdinalIgnoreCase) == true
+            // Adı tam uyan önce gelir: "steam" araması "Steam Support Center" kısayolunu değil Steam'i bulmalı
+            var hit = _index.All.OrderByDescending(a => a.Folded == p).FirstOrDefault(a => a.Id.Contains(p, StringComparison.OrdinalIgnoreCase) || a.Exe?.EndsWith("\\" + p, StringComparison.OrdinalIgnoreCase) == true
                 || a.Exe?.EndsWith("\\" + p + ".exe", StringComparison.OrdinalIgnoreCase) == true);
             if (hit != null && !pins.Contains(hit.Id) && !pins.Any(x => _index.ById(x)?.Name == hit.Name)) pins.Add(hit.Id);
         }

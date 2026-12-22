@@ -119,6 +119,8 @@ internal class FadeWindow : ShellWindow
 internal static class Frames
 {
     public static double EaseInOut(double t) => t < .5 ? 2 * t * t : 1 - Math.Pow(-2 * t + 2, 2) / 2;
+    /// <summary>Hafifçe aşıp yerine oturan yay (macOS panelleri).</summary>
+    public static double Spring(double t) => 1 - Math.Exp(-6.2 * t) * Math.Cos(6.6 * t) * (1 - t);
     public static double EaseOut(double t) => 1 - Math.Pow(1 - t, 3);
 
     /// <returns>Animasyonu iptal eden eylem (tamamlandı çağrısı yapılmaz).</returns>

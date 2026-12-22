@@ -26,6 +26,9 @@ internal sealed class DockWindow : ShellWindow
         public double Base;
         public DateTime BounceUntil;
         public bool Bouncing;
+        /// <summary>0 = yok, 1 = tam boy; ikon Dock'a girerken büyür, çıkarken küçülür.</summary>
+        public double Grow = 1;
+        public bool Leaving;
     }
 
     private readonly MonitorInfo _monitor;
@@ -88,6 +91,8 @@ internal sealed class DockWindow : ShellWindow
 
         MouseMove += OnMove;
         MouseLeave += (_, _) => { if (_dragging) return; _kTarget = 0; Hover(null); if (engine.Settings.DockAutoHide && Popover.Current == null) _hideTarget = 1; Wake(); };
+        // Açılışta ve oyundan dönüşte aşağıdan yükselerek gelir
+        IsVisibleChanged += (_, _) => { if (IsVisible && !engine.Settings.DockAutoHide) { _hide = 1; _hideTarget = 0; Arrange(); Wake(); } };
         AllowDrop = true;
         DragOver += OnDragOver;
         Drop += OnDrop;
@@ -105,6 +110,7 @@ internal sealed class DockWindow : ShellWindow
         var icon = _engine.Settings.DockIconSize;
         icon = Math.Max(20, Math.Min(icon, (_monitor.WidthDip - 60 - 2 * PadX) / Math.Max(1, n + (mag - 1) * 2.6) - Gap));
 
+        var before = _tiles.ToList();
         var old = _tiles.ToDictionary(t => t.Item.Key);
         var sizeChanged = Math.Abs(icon - _icon) > .01;
         _icon = icon;
@@ -112,28 +118,40 @@ internal sealed class DockWindow : ShellWindow
         foreach (var i in items)
         {
             if (old.Remove(i.Key, out var t)) t.Item = i;
-            else { t = Create(i); _canvas.Children.Add(t.Visual); }
+            else { t = Create(i); t.Grow = before.Count == 0 ? 1 : 0; _canvas.Children.Add(t.Visual); }
+            t.Leaving = false;
             t.Base = i.Kind == DockKind.Separator ? 13 : _icon + Gap;
             t.Dot.Visibility = i.Running ? Visibility.Visible : Visibility.Collapsed;
             if (i.Running && t.Bouncing) t.BounceUntil = DateTime.MinValue; // pencere geldi: zıplamayı bitir
             _tiles.Add(t);
         }
-        foreach (var t in old.Values) _canvas.Children.Remove(t.Visual);
-        if (_hover != null && !_tiles.Contains(_hover)) Hover(null);
+        // Çıkan ikon, küçülüp kaybolana dek eski komşusunun yanında kalır
+        foreach (var t in before.Where(t => old.ContainsKey(t.Item.Key)))
+        {
+            t.Leaving = true;
+            var at = before.IndexOf(t);
+            _tiles.Insert(at == 0 ? 0 : _tiles.IndexOf(before[at - 1]) + 1, t);
+        }
+        if (_hover is { } h && (h.Leaving || !_tiles.Contains(h))) Hover(null);
+        Resize(sizeChanged);
+        Wake();
+    }
 
-        _widths = [.. _tiles.Select(t => t.Base)];
+    private void Resize(bool force)
+    {
+        _widths = new double[_tiles.Count];
         (_lefts, _sizes) = (new double[_widths.Length], new double[_widths.Length]);
-        _baseWidth = _widths.Sum();
+        var full = _tiles.Sum(t => t.Base);
+        var mag = _engine.Settings.DockMagnification;
         var overflow = DockMath.MaxOverflow(mag, Radius);
-        var width = Math.Min(_monitor.WidthDip, _baseWidth + 2 * (PadX + overflow + 22));
+        var width = Math.Min(_monitor.WidthDip, full + 2 * (PadX + overflow + 22));
         var height = Bottom + PadBottom + PadTop + _icon * mag + LabelRoom;
-        if (sizeChanged || Math.Abs(width - _windowWidth) > .5)
+        if (force || Math.Abs(width - _windowWidth) > .5)
         {
             (_windowWidth, _windowHeight) = (width, height);
             int w = _monitor.Px(width), h = _monitor.Px(height), x = _monitor.Bounds.Left + (_monitor.Bounds.Width - w) / 2;
             Place(new RECT(x, _monitor.Bounds.Bottom - h, x + w, _monitor.Bounds.Bottom));
         }
-        _origin = (_windowWidth - _baseWidth) / 2;
         Arrange();
     }
 
@@ -166,16 +184,7 @@ internal sealed class DockWindow : ShellWindow
         return t;
     }
 
-    private void SetIcon(Tile t)
-    {
-        var named = t.Item.Kind switch
-        {
-            DockKind.Finder => "finder", DockKind.Launchpad => "launchpad", DockKind.Browser => "browser", DockKind.Settings => "settings", DockKind.Downloads => "folder",
-            DockKind.Trash => _engine.Trash.Full ? "trash-full" : "trash", _ => null,
-        };
-        if (named != null) t.Icon!.Source = IconService.Named(named);
-        else if (t.Item.Entry is { } e) IconService.Load(e, i => t.Icon!.Source = i);
-    }
+    private void SetIcon(Tile t) => IconService.Dock(t.Item, i => t.Icon!.Source = i, _engine.Trash.Full);
 
     /// <summary>Çöp doldu/boşaldı ya da gün değişti (Takvim ikonu).</summary>
     public void RefreshDynamicIcons()
@@ -187,6 +196,9 @@ internal sealed class DockWindow : ShellWindow
 
     private void Arrange()
     {
+        for (var i = 0; i < _tiles.Count; i++) _widths[i] = _tiles[i].Base * Frames.EaseInOut(_tiles[i].Grow);
+        _baseWidth = _widths.Sum();
+        _origin = (_windowWidth - _baseWidth) / 2;
         DockMath.Layout(_widths, _mouse - _origin, _engine.Settings.DockMagnification, Radius, Frames.EaseInOut(_k), _lefts, _sizes);
         var baseline = _windowHeight - Bottom - PadBottom;
         for (var i = 0; i < _tiles.Count; i++)
@@ -204,6 +216,7 @@ internal sealed class DockWindow : ShellWindow
             }
             var size = _sizes[i] * _icon / (_icon + Gap);
             t.Icon.Width = t.Icon.Height = size;
+            t.Dot.Opacity = t.Grow;
             var c = (Canvas)t.Visual;
             c.Width = _sizes[i];
             c.Height = size + PadBottom;
@@ -244,7 +257,20 @@ internal sealed class DockWindow : ShellWindow
         _lastTick = now;
         double Approach(double v, double target, double sec) => v < target ? Math.Min(target, v + dt / sec) : Math.Max(target, v - dt / sec);
         double k = Approach(_k, _kTarget, .13), hide = Approach(_hide, _hideTarget, .22);
-        if (k == _k && hide == _hide && !_dirty)
+        var growing = false;
+        foreach (var t in _tiles)
+        {
+            var g = Approach(t.Grow, t.Leaving ? 0 : 1, .26);
+            growing |= g != t.Grow;
+            t.Grow = g;
+        }
+        if (_tiles.Any(t => t.Leaving && t.Grow <= 0))
+        {
+            foreach (var t in _tiles.Where(t => t.Leaving && t.Grow <= 0)) _canvas.Children.Remove(t.Visual);
+            _tiles.RemoveAll(t => t.Leaving && t.Grow <= 0);
+            Resize(false);
+        }
+        if (k == _k && hide == _hide && !growing && !_dirty)
         {
             CompositionTarget.Rendering -= Tick;
             _ticking = false;
@@ -319,7 +345,7 @@ internal sealed class DockWindow : ShellWindow
         _kTarget = 0;
         _pressed.Bounce.Y = Math.Min(0, p.Y - _pressPoint.Y);
         Wake();
-        var pins = _tiles.Where(t => t.Item.Pinned).ToList();
+        var pins = _tiles.Where(t => t.Item.Pinned && !t.Leaving).ToList();
         var target = Math.Clamp((int)((p.X - _origin) / (_icon + Gap)), 0, pins.Count - 1);
         if (pins[target] != _pressed) _model.Move(_pressed.Item.Key, target);
     }
@@ -338,14 +364,28 @@ internal sealed class DockWindow : ShellWindow
         // Etkin uygulamanın ikonuna yeniden tıklamak sıradaki penceresine geçer
         var active = _engine.Tracker.Active;
         var visible = i.Windows.Where(w => !Native.IsIconic(w.Hwnd)).ToList();
-        if (visible.Count == 0) { WindowTracker.Activate(i.Windows[0].Hwnd); return; }
+        if (visible.Count == 0) { _engine.RestoreWindow(i.Windows[0].Hwnd); return; }
         var next = i.Windows.Any(w => w.Hwnd == active) && visible.Count > 1 ? visible[^1] : visible[0];
         WindowTracker.Activate(next.Hwnd);
     }
 
-    private void StartBounce(Tile t)
+    /// <summary>Penceresinin sahibi olan ikonun ekrandaki yeri (küçültme animasyonunun hedefi).</summary>
+    public RECT? IconRect(IntPtr hwnd)
     {
-        t.BounceUntil = DateTime.UtcNow.AddSeconds(9);
+        if (!IsVisible || _hide > .5 || _tiles.Find(t => t.Icon != null && !t.Leaving && t.Item.Windows.Any(w => w.Hwnd == hwnd)) is not { } t) return null;
+        Point a = t.Icon!.PointToScreen(new Point(0, 0)), b = t.Icon.PointToScreen(new Point(t.Icon.ActualWidth, t.Icon.ActualHeight));
+        return b.X - a.X < 8 ? null : new RECT((int)a.X, (int)a.Y, (int)b.X, (int)b.Y);
+    }
+
+    /// <summary>Uygulama dikkat istiyor (yeni mesaj gibi): ikonu birkaç kez zıplar.</summary>
+    public void Attention(IntPtr hwnd)
+    {
+        if (_tiles.Find(t => t.Icon != null && t.Item.Windows.Any(w => w.Hwnd == hwnd)) is { } t) StartBounce(t, 1.6);
+    }
+
+    private void StartBounce(Tile t, double seconds = 9)
+    {
+        t.BounceUntil = DateTime.UtcNow.AddSeconds(seconds);
         if (t.Bouncing) return;
         t.Bouncing = true;
         void Once()

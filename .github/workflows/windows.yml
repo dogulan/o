@@ -12,7 +12,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -30,3 +30,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: ekran-goruntuleri, path: shots, if-no-files-found: ignore }
+
+  # Aynı exe, sunucu değil gerçek Windows 11 masaüstünde (ARM üzerinde x64 öykünmesiyle)
+  windows-11:
+    needs: windows
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: MacMode-win-x64, path: publish }
+      - name: Windows 11'de doğrula
+        shell: pwsh
+        env: { LOG_SHOTS: 1 }
+        run: ./tools/verify.ps1 -Exe publish/MacMode.exe -Shots shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ekran-goruntuleri-windows-11, path: shots, if-no-files-found: ignore }

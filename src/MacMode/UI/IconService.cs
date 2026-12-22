@@ -77,6 +77,9 @@ internal static class IconService
             if (Cache.TryGetValue(a.Id, out var w) && w.TryGetTarget(out var hit)) { apply(hit); return; }
             var made = await Task.Run(() =>
             {
+                // Kısayolun hedefi silinmiş ya da ikonu kayıpsa kabuk boş beyaz bir belge verir: programın kendisine bak
+                if (IsBlankDocument(a.ParsingName))
+                    return a.Exe != null && File.Exists(a.Exe) && !IsBlankDocument(a.Exe) ? Extract(a.Exe, 192) : default;
                 var big = Extract(a.ParsingName, 192);
                 if (big.Bitmap != null && !big.Shape.Sparse) return big;
                 var small = Extract(a.ParsingName, 48);
@@ -91,12 +94,39 @@ internal static class IconService
         catch (Exception e) { Log.Error("İkon: " + a.Name, e); apply(IconArt.Get("generic")); }
     }
 
+    /// <summary>Dock öğesinin ikonu.</summary>
+    public static void Dock(DockItem item, Action<ImageSource> apply, bool trashFull = false)
+    {
+        var named = item.Kind switch
+        {
+            DockKind.Finder => "finder", DockKind.Launchpad => "launchpad", DockKind.Browser => "browser", DockKind.Settings => "settings", DockKind.Downloads => "folder",
+            DockKind.Trash => trashFull ? "trash-full" : "trash", _ => null,
+        };
+        if (named != null) apply(Named(named));
+        else if (item.Entry is { } e) Load(e, apply);
+    }
+
     /// <summary>Belgenin Windows'taki ikonu (Spotlight sonuçları).</summary>
     public static async void LoadFile(string path, bool folder, Action<ImageSource> apply)
     {
         if (folder) { apply(Named("folder")); return; }
         try { apply((await Task.Run(() => Extract(path, 64))).Bitmap ?? IconArt.Get("generic")); }
         catch (Exception e) { Log.Error("Dosya ikonu", e); }
+    }
+
+    private static byte[]? _blank;
+
+    /// <summary>Windows'un "bilinmeyen dosya" ikonu mu?</summary>
+    private static bool IsBlankDocument(string parsingName)
+    {
+        static byte[]? Hash(string name) => Extract(name, 48).Bitmap is { } b ? System.Security.Cryptography.SHA256.HashData(Glass.Pixels(b, out _, out _)) : null;
+        if (_blank == null)
+        {
+            var probe = Path.Combine(AppPaths.Data, "bos.macmodeikon");
+            Log.Try("Boş ikon", () => { File.WriteAllText(probe, ""); _blank = Hash(probe); File.Delete(probe); });
+            _blank ??= [];
+        }
+        return _blank.Length > 0 && Hash(parsingName) is { } h && h.AsSpan().SequenceEqual(_blank);
     }
 
     private static (BitmapSource? Bitmap, IconShape Shape) Extract(string parsingName, int size)

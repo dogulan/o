@@ -24,9 +24,12 @@ internal sealed class WindowTracker : IDisposable
 
     public event Action? WindowsChanged;
     public event Action? ActiveChanged;
-    /// <summary>Konum/boyut değişen etkin pencere (oyun kipi ve trafik ışıkları için).</summary>
-    public event Action<IntPtr>? ActiveMoved;
-    public event Action<IntPtr>? WindowShown;
+    /// <summary>Etkin uygulamanın bir penceresi taşındı, boyutlandı, küçültüldü ya da adı değişti.</summary>
+    public event Action<IntPtr>? Moved;
+    /// <summary>Pencere listesi yeniden okundu (değişmemiş olabilir).</summary>
+    public event Action? Refreshed;
+    /// <summary>Windows'un Başlat menüsü öne geldi.</summary>
+    public event Action? StartMenuOpened;
 
     private IntPtr _moveHook;
 
@@ -55,19 +58,19 @@ internal sealed class WindowTracker : IDisposable
         switch (ev)
         {
             case Native.EVENT_SYSTEM_FOREGROUND:
+                if (StartMenuOpened != null && IsStartMenu(hwnd)) { StartMenuOpened(); break; }
                 SetActive(hwnd);
                 Queue();
                 break;
-            case Native.EVENT_OBJECT_LOCATIONCHANGE:
-                if (hwnd == Active) ActiveMoved?.Invoke(hwnd);
+            case Native.EVENT_OBJECT_LOCATIONCHANGE or Native.EVENT_OBJECT_NAMECHANGE:
+                Moved?.Invoke(hwnd);
                 break;
             case Native.EVENT_OBJECT_DESTROY:
                 if (_identity.Remove(hwnd)) Queue();
                 break;
             default:
                 if (Native.GetAncestor(hwnd, 2) != hwnd) return; // yalnızca üst düzey pencereler
-                if (ev == Native.EVENT_OBJECT_SHOW) WindowShown?.Invoke(hwnd);
-                if (ev is Native.EVENT_SYSTEM_MINIMIZESTART or Native.EVENT_SYSTEM_MINIMIZEEND) ActiveMoved?.Invoke(hwnd);
+                if (ev is Native.EVENT_SYSTEM_MINIMIZESTART or Native.EVENT_SYSTEM_MINIMIZEEND) Moved?.Invoke(hwnd);
                 Queue();
                 break;
         }
@@ -89,7 +92,7 @@ internal sealed class WindowTracker : IDisposable
         {
             // Yalnızca etkin pencerenin iş parçacığı dinlenir; imleç hareketleri gibi gürültü gelmez.
             var tid = Native.GetWindowThreadProcessId(hwnd, out _);
-            _moveHook = Native.SetWinEventHook(Native.EVENT_OBJECT_LOCATIONCHANGE, Native.EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, _proc, 0, tid, 2);
+            _moveHook = Native.SetWinEventHook(Native.EVENT_OBJECT_LOCATIONCHANGE, Native.EVENT_OBJECT_NAMECHANGE, IntPtr.Zero, _proc, 0, tid, 2);
         }
         Active = now;
         ActiveChanged?.Invoke();
@@ -102,6 +105,13 @@ internal sealed class WindowTracker : IDisposable
         Native.GetWindowThreadProcessId(h, out var pid);
         if (h == IntPtr.Zero || pid == _own) h = Windows.FirstOrDefault(w => !Native.IsIconic(w.Hwnd))?.Hwnd ?? IntPtr.Zero;
         if (h != IntPtr.Zero && h != Active) SetActive(h);
+    }
+
+    private static bool IsStartMenu(IntPtr h)
+    {
+        if (Native.ClassName(h) != "Windows.UI.Core.CoreWindow") return false;
+        Native.GetWindowThreadProcessId(h, out var pid);
+        return Native.ProcessPath(pid)?.EndsWith("\\StartMenuExperienceHost.exe", StringComparison.OrdinalIgnoreCase) == true;
     }
 
     public static bool IsDesktop(IntPtr h) => h == Native.GetShellWindow() || h == Native.GetDesktopWindow() || Native.ClassName(h) is "Progman" or "WorkerW";
@@ -119,6 +129,7 @@ internal sealed class WindowTracker : IDisposable
         Windows = list; // EnumWindows z-sırasında gelir: ilk pencere en son kullanılandır
         if (Active != IntPtr.Zero && !Native.IsWindow(Active)) SetActive(Native.GetForegroundWindow());
         if (changed) WindowsChanged?.Invoke();
+        Refreshed?.Invoke();
     }
 
     private AppWindow? Describe(IntPtr h)

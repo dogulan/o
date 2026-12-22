@@ -13,6 +13,8 @@ public sealed class SessionSnapshot
     public List<WindowMove> Windows { get; set; } = [];
     /// <summary>Menü çubuğu + Dock için ayrılan en büyük yükseklik (piksel).</summary>
     public int ReservedPixels { get; set; }
+    /// <summary>Gizlenen hareketli duvar kağıdı pencereleri (Wallpaper Engine vb.).</summary>
+    public List<long> HiddenWindows { get; set; } = [];
     public WallpaperSnapshot? Wallpaper { get; set; }
     public List<RegistryValue> Registry { get; set; } = [];
 

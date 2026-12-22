@@ -17,7 +17,7 @@ public struct RECT(int left, int top, int right, int bottom)
 [StructLayout(LayoutKind.Sequential)]
 public struct POINT { public int X, Y; }
 
-/// <summary>Yalnızca belgelenmiş Win32 çağrıları. Enjeksiyon ve global kanca yok.</summary>
+/// <summary>Yalnızca belgelenmiş Win32 çağrıları. Başka süreçlere kod yüklenmez.</summary>
 internal static class Native
 {
     public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr l);
@@ -65,6 +65,18 @@ internal static class Native
     public struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
     [StructLayout(LayoutKind.Explicit, Size = 40)]
     public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public KEYBDINPUT ki; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TRACKMOUSEEVENT { public int cbSize; public uint dwFlags; public IntPtr hwndTrack; public uint dwHoverTime; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KBDLLHOOKSTRUCT { public uint vkCode, scanCode, flags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct THUMBNAIL_PROPERTIES
+    {
+        public uint dwFlags; public RECT rcDestination, rcSource; public byte opacity;
+        [MarshalAs(UnmanagedType.Bool)] public bool fVisible; [MarshalAs(UnmanagedType.Bool)] public bool fSourceClientAreaOnly;
+    }
+    public delegate IntPtr KeyboardProc(int code, IntPtr w, ref KBDLLHOOKSTRUCT k);
 
     // Pencereler
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string? cls, string? title);
@@ -131,7 +143,36 @@ internal static class Native
     [DllImport("user32")] public static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
 
+    [DllImport("user32")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+    [DllImport("user32")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+    [DllImport("user32")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
+    [DllImport("user32")] public static extern IntPtr ChildWindowFromPointEx(IntPtr h, POINT p, uint flags);
+    [DllImport("user32")] public static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32")] public static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32")] public static extern IntPtr GetLastActivePopup(IntPtr h);
+    [DllImport("user32")] public static extern IntPtr SetCapture(IntPtr h);
+    [DllImport("user32")] public static extern bool ReleaseCapture();
+    [DllImport("user32")] public static extern IntPtr LoadCursor(IntPtr inst, int id);
+    [DllImport("user32")] public static extern IntPtr SetCursor(IntPtr c);
+    [DllImport("user32")] public static extern bool TrackMouseEvent(ref TRACKMOUSEEVENT t);
+    [DllImport("user32")] public static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref POINT pos, ref SIZE size, IntPtr src, ref POINT srcPos, uint key, ref uint blend, uint flags);
+    [DllImport("user32")] public static extern bool SetWindowDisplayAffinity(IntPtr h, uint a);
+    [DllImport("user32")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+    [DllImport("user32")] public static extern bool EnumChildWindows(IntPtr h, EnumWindowsProc p, IntPtr l);
+    [DllImport("user32")] public static extern bool RegisterShellHookWindow(IntPtr h);
+    [DllImport("user32")] public static extern bool DeregisterShellHookWindow(IntPtr h);
+    [DllImport("user32", SetLastError = true)] public static extern IntPtr SetWindowsHookEx(int id, KeyboardProc p, IntPtr mod, uint tid);
+    [DllImport("user32")] public static extern bool UnhookWindowsHookEx(IntPtr h);
+    [DllImport("user32")] public static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, ref KBDLLHOOKSTRUCT k);
+
+    // DWM küçük resimleri (Mission Control)
+    [DllImport("dwmapi")] public static extern int DwmRegisterThumbnail(IntPtr dest, IntPtr src, out IntPtr thumb);
+    [DllImport("dwmapi")] public static extern int DwmUnregisterThumbnail(IntPtr thumb);
+    [DllImport("dwmapi")] public static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref THUMBNAIL_PROPERTIES p);
+    [DllImport("dwmapi")] public static extern int DwmFlush();
+
     // GDI
+    [DllImport("gdi32")] public static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, uint rop);
     [DllImport("gdi32")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32")] public static extern bool DeleteDC(IntPtr dc);
     [DllImport("gdi32")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
@@ -168,16 +209,18 @@ internal static class Native
     [DllImport("kernel32")] public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS s);
     [DllImport("kernel32")] public static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX m);
     [DllImport("kernel32")] public static extern bool GetPhysicallyInstalledSystemMemory(out ulong kb);
+    [DllImport("advapi32")] private static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr token);
+    [DllImport("advapi32")] private static extern bool GetTokenInformation(IntPtr t, int cls, out int v, int size, out int needed);
     [DllImport("powrprof")] public static extern bool SetSuspendState(bool hibernate, bool force, bool noWake);
     [DllImport("winmm", CharSet = CharSet.Unicode)] public static extern bool PlaySound(string? f, IntPtr m, uint flags);
 
     public const int GWL_EXSTYLE = -20, GWL_STYLE = -16;
     public const long WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_APPWINDOW = 0x40000,
         WS_EX_LAYERED = 0x80000, WS_EX_TRANSPARENT = 0x20, WS_EX_TOPMOST = 8, WS_CAPTION = 0xC00000;
-    public const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40, SWP_HIDEWINDOW = 0x80;
-    public const int SW_HIDE = 0, SW_MAXIMIZE = 3, SW_SHOWNA = 8, SW_MINIMIZE = 6, SW_RESTORE = 9, SW_SHOW = 5;
-    public static readonly IntPtr HWND_TOPMOST = new(-1);
-    public const uint WM_CLOSE = 0x10, WM_SYSCOMMAND = 0x112, WM_NCHITTEST = 0x84, WM_HOTKEY = 0x312, WM_QUIT = 0x12, WM_LBUTTONDOWN = 0x201,
+    public const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40, SWP_HIDEWINDOW = 0x80, SWP_ASYNC = 0x4000;
+    public const int SW_HIDE = 0, SW_MAXIMIZE = 3, SW_SHOWNA = 8, SW_MINIMIZE = 6, SW_RESTORE = 9, SW_SHOW = 5, SW_SHOWMINNOACTIVE = 7;
+    public static readonly IntPtr HWND_TOPMOST = new(-1), HWND_NOTOPMOST = new(-2);
+    public const uint WM_CLOSE = 0x10, WM_SYSCOMMAND = 0x112, WM_NCHITTEST = 0x84, WM_HOTKEY = 0x312, WM_QUIT = 0x12, WM_LBUTTONDOWN = 0x201, WM_MOUSEMOVE = 0x200, WM_LBUTTONUP = 0x202, WM_LBUTTONDBLCLK = 0x203, WM_MOUSELEAVE = 0x2A3, WM_NCLBUTTONDOWN = 0xA1, WM_CAPTURECHANGED = 0x215, WM_SETCURSOR = 0x20,
         WM_RBUTTONDOWN = 0x204, WM_MBUTTONDOWN = 0x207, WM_DPICHANGED = 0x2E0, WM_MOUSEACTIVATE = 0x21, WM_SETTINGCHANGE = 0x1A, WM_APP = 0x8000;
     public const uint SPI_GETDESKWALLPAPER = 0x73, SPI_SETDESKWALLPAPER = 0x14, SPI_SETCURSORS = 0x57, SPI_SETWORKAREA = 0x2F;
     public const uint EVENT_SYSTEM_FOREGROUND = 3, EVENT_SYSTEM_MOVESIZESTART = 0xA, EVENT_SYSTEM_MOVESIZEEND = 0xB, EVENT_SYSTEM_MINIMIZESTART = 0x16, EVENT_SYSTEM_MINIMIZEEND = 0x17,
@@ -207,6 +250,20 @@ internal static class Native
             var sb = new StringBuilder(1024);
             var n = sb.Capacity;
             return QueryFullProcessImageName(p, 0, sb, ref n) ? sb.ToString() : null;
+        }
+        finally { CloseHandle(p); }
+    }
+
+    /// <summary>Süreç yönetici haklarıyla mı çalışıyor? Belirtecine bile erişilemiyorsa evet.</summary>
+    public static bool IsElevated(uint pid)
+    {
+        var p = OpenProcess(0x1000, false, pid);
+        if (p == IntPtr.Zero) return true;
+        try
+        {
+            if (!OpenProcessToken(p, 8 /* TOKEN_QUERY */, out var t)) return true;
+            try { return GetTokenInformation(t, 20 /* TokenElevation */, out var e, 4, out _) && e != 0; }
+            finally { CloseHandle(t); }
         }
         finally { CloseHandle(p); }
     }

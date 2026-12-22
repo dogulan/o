@@ -15,6 +15,8 @@ internal sealed class ControlCenter : Popover
     private readonly List<Action> _refresh = [];
     private readonly MacSlider _sound = new("speaker"), _display = new("sun");
 
+    protected override Motion Entrance => Motion.Grow;
+
     private ControlCenter(Engine engine) : base(20) => _engine = engine;
 
     public static async void Toggle(MonitorInfo m, Engine engine, MenuBarWindow bar, int right)
@@ -141,7 +143,7 @@ internal sealed class ControlCenter : Popover
         return c;
     }
 
-    private static FrameworkElement Media(StatusService.MediaInfo? m)
+    internal static FrameworkElement Media(StatusService.MediaInfo? m)
     {
         var title = Ui.Text(m?.Title ?? "Çalınmıyor", 12, m == null ? Theme.SubText : Theme.Text, FontWeights.SemiBold);
         var artist = Ui.Text(m?.Artist ?? "Müzik, video", 10.5, Theme.SubText);

@@ -34,7 +34,11 @@ internal sealed class Engine
     /// <summary>Tam ekran uygulama/oyun olan ekran; null = yok.</summary>
     private string? _fullscreen;
     private IntPtr _fullscreenWindow;
-    private TrafficLightWindow? _lights;
+    private WindowButtons? _buttons;
+    private KeyHook? _keys;
+    private AppSwitcher? _switcher;
+    private MissionControl? _mission;
+    private VolumeHud? _hud;
     private SpotlightWindow? _spotlight;
     private SettingsWindow? _settingsWindow;
     private string? _spotlightHotkey;
@@ -137,7 +141,7 @@ internal sealed class Engine
         yield return ("Durum servisleri", 0.65, () =>
         {
             Theme.Refresh(Settings.Appearance);
-            Glass.LoadWallpaper(Settings.ChangeWallpaper ? WallpaperFile() : CurrentWallpaper());
+            LoadGlass();
             Status = new StatusService();
             Tracker = new WindowTracker();
             Trash = new RecycleBin();
@@ -150,8 +154,10 @@ internal sealed class Engine
             Status.Changed += () => _bars.ForEach(b => b.RefreshStatus());
             Status.VolumeChangedExternally += () => { if (Settings.VolumePop && _fullscreen == null) SoundController.Play("pop"); };
             Tracker.ActiveChanged += OnActiveChanged;
-            Tracker.ActiveMoved += _ => OnActiveMoved();
+            Tracker.Moved += h => { if (h == Tracker.Active) OnActiveMoved(); else _buttons?.Follow(h); };
             Tracker.WindowsChanged += OnActiveMoved;
+            Tracker.Refreshed += SyncButtons;
+            Tracker.StartMenuOpened += () => { if (Settings.StartKey != StartKey.Windows && _fullscreen == null) OpenStart(); };
             Popover.KeepAbove = () => _bars.Select(b => b.Hwnd);
             Popover.CurrentChanged += () => _bars.ForEach(b => b.RefreshHighlight());
         });
@@ -163,6 +169,7 @@ internal sealed class Engine
             StartClock();
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
             RegisterSpotlight();
+            BuildKeys();
             OnActiveChanged(); // izleyici, olay bağlanmadan önce bulduğu pencereyi bildirmez
         });
     }
@@ -177,7 +184,7 @@ internal sealed class Engine
 
     private void ApplyLook()
     {
-        if (Settings.ChangeWallpaper) Log.Try("Duvar kağıdı", () => { if (WallpaperFile() is { } w) WallpaperController.Apply(w, PrimaryOnly); });
+        if (Settings.ChangeWallpaper) Log.Try("Duvar kağıdı", () => { if (WallpaperFile() is { } w) WallpaperController.Apply(w, PrimaryOnly); LiveWallpaper.Hide(); });
         if (Settings.ChangeCursors) Log.Try("İmleçler", () => CursorController.Apply(Settings.BlackCursor));
         if (Settings.SystemSounds) Log.Try("Ses şeması", SoundController.Apply);
     }
@@ -197,11 +204,21 @@ internal sealed class Engine
             });
             SystemState.Revert(wallpaper: !Settings.ChangeWallpaper, cursors: !Settings.ChangeCursors, sounds: !Settings.SystemSounds);
             ApplyLook();
-            Glass.LoadWallpaper(Settings.ChangeWallpaper ? WallpaperFile() : CurrentWallpaper());
+            LoadGlass();
         }
+        ApplyKeys();
         if (look || shell) { Theme.Refresh(Settings.Appearance); Rebuild(); }
         OnActiveMoved();
     }
+
+    /// <summary>Camın arkasındaki görüntü: Mac duvar kağıdı ya da kullanıcının kendi (gerekirse hareketli) duvar kağıdı.</summary>
+    private void LoadGlass()
+    {
+        if (!Settings.ChangeWallpaper && Glass.LoadLive()) return;
+        Glass.LoadWallpaper(WallpaperImage);
+    }
+
+    public string? WallpaperImage => Settings.ChangeWallpaper ? WallpaperFile() : CurrentWallpaper();
 
     private static string? CurrentWallpaper()
     {
@@ -252,8 +269,11 @@ internal sealed class Engine
         _reserved.Clear();
         _launchpad?.Close();
         _spotlight?.Close();
-        _lights?.Close();
-        _lights = null;
+        _mission?.Close();
+        _switcher?.Close();
+        _hud?.Close();
+        _buttons?.Dispose();
+        _buttons = null;
         _docks.ForEach(d => d.Close());
         _docks.Clear();
         _bars.ForEach(b => b.Close());
@@ -336,10 +356,144 @@ internal sealed class Engine
     {
         if (_stopping || _bars.Count == 0) return;
         SetFullscreen(Settings.GameMode ? FullscreenDevice() : null);
-        if (!Settings.TrafficLights || _bootVisible) { _lights?.Close(); _lights = null; return; }
-        _lights ??= new TrafficLightWindow();
-        _lights.Follow(_fullscreen == null ? Tracker.Active : IntPtr.Zero, ScreenOf);
+        if (_buttons == null) { SyncButtons(); return; }
+        if (!Settings.TrafficLights) { _buttons.Dispose(); _buttons = null; return; }
+        _buttons.SetActive(Tracker.Active);
+        _buttons.Follow(Tracker.Active);
     }
+
+    /// <summary>Tüm pencerelerin Mac düğmeleri. Tam ekran oyunda hiçbiri kalmaz.</summary>
+    private void SyncButtons()
+    {
+        if (_stopping || _bars.Count == 0 || _bootVisible) return;
+        if (!Settings.TrafficLights || _fullscreen != null) { _buttons?.Dispose(); _buttons = null; return; }
+        _buttons ??= new WindowButtons(ScreenOf) { Minimize = MinimizeWindow };
+        _buttons.Sync(Tracker.Active);
+    }
+
+    // ---- Küçültme ve geri açma animasyonu ----
+
+    /// <summary>Windows'ta "animasyon efektleri" kapalıysa süslü geçiş yapılmaz.</summary>
+    private bool Animates => Settings.MinimizeEffect != MinimizeEffect.Windows && SystemParameters.ClientAreaAnimation && _fullscreen == null;
+
+    private (RECT Icon, MonitorInfo Monitor)? DockTarget(IntPtr h)
+    {
+        if (!Animates || ScreenOf(h) is not { } m || _docks.Find(d => d.Device == m.Device)?.IconRect(h) is not { } r) return null;
+        return (r, m);
+    }
+
+    public void MinimizeWindow(IntPtr h)
+    {
+        // Arkadaki pencerenin üstünde başkaları olabilir: görüntüsü ekrandan alınamaz
+        if (Native.GetForegroundWindow() != h || DockTarget(h) is not { } t) { WindowTracker.Minimize(h); return; }
+        MotionWindow.Minimize(h, t.Icon, t.Monitor, Settings.MinimizeEffect == MinimizeEffect.Genie, () => _buttons?.Conceal(h));
+    }
+
+    public void RestoreWindow(IntPtr h)
+    {
+        if (!Native.IsIconic(h) || DockTarget(h) is not { } t) { WindowTracker.Activate(h); return; }
+        MotionWindow.Restore(h, t.Icon, t.Monitor, Settings.MinimizeEffect == MinimizeEffect.Genie);
+    }
+
+    // ---- Klavye: Win, Alt+Tab, Win+Tab, ses tuşları ----
+
+    private MonitorInfo CursorScreen => Screens.FirstOrDefault(m => m.Handle == Monitors.FromCursor().Handle) ?? Monitors.Primary();
+
+    private void BuildKeys()
+    {
+        _keys = new KeyHook
+        {
+            OnStart = OpenStart,
+            OnMission = () => OpenMissionControl(CursorScreen),
+            OnSwitch = Switch,
+            OnSwitchEnd = EndSwitch,
+            OnSameApp = () => { var mine = ActiveAppWindows().Where(w => !Native.IsIconic(w.Hwnd)).ToList(); if (mine.Count > 1) WindowTracker.Activate(mine[^1].Hwnd); },
+            OnVolume = OnVolumeKey,
+        };
+        ApplyKeys();
+    }
+
+    private void ApplyKeys()
+    {
+        if (_keys == null) return;
+        _keys.StartKey = Settings.StartKey != StartKey.Windows;
+        _keys.AltTab = Settings.AppSwitcher;
+        _keys.WinTab = Settings.MissionControl;
+        _keys.Volume = Settings.VolumeHud && Status.Audio.Available;
+        if (_fullscreen == null && (_keys.StartKey || _keys.AltTab || _keys.WinTab || _keys.Volume)) _keys.Start(); else _keys.Stop();
+    }
+
+    private void OpenStart()
+    {
+        if (_stopping || _bootVisible) return;
+        if (_mission != null) { _mission.Dismiss(null); return; }
+        if (Settings.StartKey == StartKey.Spotlight) ToggleSpotlight(CursorScreen); else { _spotlight?.Dismiss(); ToggleLaunchpad(CursorScreen); }
+    }
+
+    public void OpenMissionControl(MonitorInfo m)
+    {
+        if (_mission != null) { _mission.Dismiss(null); return; }
+        Popover.CloseCurrent(animate: false);
+        _launchpad?.Dismiss();
+        _spotlight?.Dismiss();
+        Tracker.Refresh();
+        // Arkadan öne: öndeki pencerenin görüntüsü en üstte çizilir
+        var windows = Tracker.Windows.Where(w => !Native.IsIconic(w.Hwnd) && ScreenOf(w.Hwnd)?.Device == m.Device).Reverse().ToList();
+        Log.Try("Mission Control", () =>
+        {
+            _mission = new MissionControl(m, this, windows, h => _buttons?.OverlayOf(h) ?? IntPtr.Zero) { Cancelled = ReturnFocus() };
+            _mission.Closed += (_, _) => { _mission = null; TrimSoon(); };
+            _mission.Open();
+        });
+    }
+
+    private void Switch(int step)
+    {
+        if (_switcher == null)
+        {
+            Popover.CloseCurrent();
+            Tracker.Refresh();
+            var order = Tracker.Windows.Select((w, i) => (w.Hwnd, i)).ToDictionary(x => x.Hwnd, x => x.i);
+            int Rank(DockItem d) => d.Windows.Min(w => order.GetValueOrDefault(w.Hwnd, 999) + (Native.IsIconic(w.Hwnd) ? 500 : 0));
+            var apps = _dock!.Items.Where(i => i.IsApp && i.Running).OrderBy(Rank).ToList();
+            if (apps.Count == 0) return;
+            _switcher = new AppSwitcher(CursorScreen, apps) { Chosen = () => EndSwitch(true) };
+            // Masaüstü öndeyken ilk sıradaki uygulama zaten "önceki" uygulamadır
+            if (Tracker.Active == IntPtr.Zero && step > 0) return;
+        }
+        _switcher.Step(step);
+    }
+
+    private void EndSwitch(bool go)
+    {
+        if (_switcher is not { } s) return;
+        _switcher = null;
+        s.Dismiss();
+        if (!go) return;
+        _launchpad?.Dismiss();
+        var w = s.Selected.Windows.Find(x => !Native.IsIconic(x.Hwnd)) ?? s.Selected.Windows.FirstOrDefault();
+        if (w != null) RestoreWindow(w.Hwnd);
+    }
+
+    private void OnVolumeKey(int d)
+    {
+        var a = Status.Audio;
+        if (!a.Available) return;
+        if (d == 0) a.ToggleMute();
+        else
+        {
+            if (a.Muted) a.ToggleMute();
+            a.Set(Math.Clamp(Math.Round(a.Level * 16 + d) / 16, 0, 1));
+            if (Settings.VolumePop) SoundController.Play("pop");
+        }
+        var m = CursorScreen;
+        if (_hud != null && _hud.Device != m.Device) _hud.Close();
+        if (_hud == null) { _hud = new VolumeHud(m); _hud.Closed += (_, _) => _hud = null; }
+        _hud.Set(a.Level, a.Muted);
+    }
+
+    /// <summary>Görev çubuğunda yanıp sönmesi gereken pencere (yeni mesaj gibi): Dock ikonu zıplar.</summary>
+    public void OnShellHook(IntPtr code, IntPtr hwnd) { if (code == 0x8006 /* HSHELL_FLASH */) _docks.ForEach(d => d.Attention(hwnd)); }
 
     /// <summary>Pencerenin ekranı; Mac Mode o ekranı kaplamıyorsa null.</summary>
     private MonitorInfo? ScreenOf(IntPtr h) =>
@@ -380,11 +534,15 @@ internal sealed class Engine
         {
             if (_bars.All(b => b.Device == device)) _clock?.Stop();
             UnregisterSpotlight(); // Alt+Space oyuna kalsın
+            _keys?.Stop(); // klavye doğrudan oyuna gitsin
+            SyncButtons();
             Native.SetProcessWorkingSetSize(Native.GetCurrentProcess(), -1, -1);
             return;
         }
         if (!_bootVisible) ShowShell();
         RegisterSpotlight();
+        ApplyKeys();
+        SyncButtons();
         ArmClock();
         Minute();
     }
@@ -453,7 +611,7 @@ internal sealed class Engine
     private void RegisterSpotlight()
     {
         if (_spotlightHotkey != null) return;
-        void Open() => ToggleSpotlight(Screens.FirstOrDefault(m => m.Handle == Monitors.FromCursor().Handle) ?? Monitors.Primary());
+        void Open() => ToggleSpotlight(CursorScreen);
         if (Hotkeys.Register(Native.MOD_ALT | Native.MOD_NOREPEAT, 0x20, Open)) _spotlightHotkey = "Alt+Space";
         else if (Hotkeys.Register(Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, 0x20, Open)) _spotlightHotkey = "Ctrl+Alt+Space";
         if (_spotlightHotkey != "Alt+Space") Log.Info("Alt+Space başka bir uygulamada; Spotlight kısayolu: " + (_spotlightHotkey ?? "yok"));
@@ -532,7 +690,9 @@ internal sealed class Engine
         _trim?.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         SystemEvents.TimeChanged -= OnTimeChanged;
-        _settingsWindow?.Close();
+        _settingsWindow?.CloseNow();
+        _keys?.Dispose();
+        MotionWindow.Shutdown();
         TearDownShell();
         Popover.Shutdown();
         Hotkeys.Shutdown();

@@ -16,10 +16,9 @@ internal sealed record SystemInfo(string Model, bool Laptop, string Cpu, string 
 
         var maker = Wmi("Win32_ComputerSystem", "Manufacturer").FirstOrDefault() ?? "";
         var model = Wmi("Win32_ComputerSystem", "Model").FirstOrDefault() ?? "";
-        maker = Regex.Replace(maker, @"\b(Inc\.?|Corporation|Corp\.?|Co\.,? ?Ltd\.?|COMPUTER INC\.?|Technology|GmbH)\b|,", "", RegexOptions.IgnoreCase).Trim();
         if (IsPlaceholder(model)) model = Wmi("Win32_BaseBoard", "Product").FirstOrDefault(s => !IsPlaceholder(s)) ?? "Bilgisayar";
         if (IsPlaceholder(maker)) maker = "";
-        var name = model.StartsWith(maker, StringComparison.OrdinalIgnoreCase) ? model : $"{maker} {model}";
+        var name = Core.HardwareName.Join(maker, model);
 
         var gpus = Wmi("Win32_VideoController", "Name").Where(g => !g.Contains("Basic Display", StringComparison.OrdinalIgnoreCase) && !g.Contains("Remote", StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
         var serial = Wmi("Win32_BIOS", "SerialNumber").Concat(Wmi("Win32_BaseBoard", "SerialNumber")).FirstOrDefault(s => !IsPlaceholder(s)) ?? "Kullanılamıyor";

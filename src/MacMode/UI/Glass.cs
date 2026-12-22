@@ -1,9 +1,9 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using MacMode.Core;
 using MacMode.Interop;
+using MacMode.Sys;
 
 namespace MacMode.UI;
 
@@ -38,6 +38,19 @@ internal static class Glass
             b.Freeze();
             _wallpaper = b;
         });
+    }
+
+    /// <summary>Hareketli duvar kağıdının bir karesini kullanır.</summary>
+    public static bool LoadLive()
+    {
+        if (LiveWallpaper.Snapshot() is not { } s) return false;
+        Screens.Clear();
+        var full = BitmapSource.Create(s.W, s.H, 96, 96, PixelFormats.Bgr32, null, s.Pixels, s.W * 4);
+        var k = Math.Min(1, Width * 2.0 / s.W);
+        var small = new CachedBitmap(new TransformedBitmap(full, new ScaleTransform(k, k)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        small.Freeze();
+        _wallpaper = small;
+        return true;
     }
 
     /// <summary>Ekranın verilen bölgesinin arkasına düşen bulanık duvar kağıdı.</summary>
@@ -87,29 +100,7 @@ internal static class Glass
     public static ImageSource? Capture(RECT r)
     {
         int w = Math.Max(1, r.Width / 4), h = Math.Max(1, r.Height / 4);
-        var screen = Native.GetDC(IntPtr.Zero);
-        if (screen == IntPtr.Zero) return null;
-        var dc = Native.CreateCompatibleDC(screen);
-        IntPtr bmp = IntPtr.Zero, old = IntPtr.Zero;
-        try
-        {
-            var bi = new Native.BITMAPINFOHEADER { biSize = 40, biWidth = w, biHeight = -h, biPlanes = 1, biBitCount = 32 };
-            bmp = Native.CreateDIBSection(dc, ref bi, 0, out var bits, IntPtr.Zero, 0);
-            if (bmp == IntPtr.Zero) return null;
-            old = Native.SelectObject(dc, bmp);
-            _ = Native.SetStretchBltMode(dc, 4); // HALFTONE
-            if (!Native.StretchBlt(dc, 0, 0, w, h, screen, r.Left, r.Top, r.Width, r.Height, 0x00CC0020)) return null;
-            var px = new byte[w * h * 4];
-            Marshal.Copy(bits, px, 0, px.Length);
-            return Blur(px, w, h, 7, 1.4);
-        }
-        finally
-        {
-            if (old != IntPtr.Zero) Native.SelectObject(dc, old);
-            if (bmp != IntPtr.Zero) Native.DeleteObject(bmp);
-            Native.DeleteDC(dc);
-            _ = Native.ReleaseDC(IntPtr.Zero, screen);
-        }
+        return ScreenGrab.Screen(r, w, h) is { } px ? Blur(px, w, h, 7, 1.4) : null;
     }
 
     public static byte[] Pixels(BitmapSource s, out int w, out int h)

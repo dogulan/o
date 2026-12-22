@@ -96,7 +96,9 @@ internal sealed class SpotlightWindow : ShellWindow
         Native.SetForegroundWindow(Hwnd);
         Activate();
         _box.Focus();
-        Frames.Run(110, t => _panel.Opacity = t);
+        var zoom = new ScaleTransform(1, 1);
+        (_panel.RenderTransform, _panel.RenderTransformOrigin) = (zoom, new Point(.5, 0));
+        Frames.Run(220, t => { _panel.Opacity = Math.Min(1, t * 2); zoom.ScaleX = zoom.ScaleY = .93 + .07 * Frames.Spring(t); });
     }
 
     public void Dismiss(bool chosen = false)
@@ -106,7 +108,8 @@ internal sealed class SpotlightWindow : ShellWindow
         if (!chosen && IsActive) Cancelled?.Invoke();
         _stop?.Cancel();
         _debounce.Stop();
-        Close();
+        IsHitTestVisible = false;
+        Frames.Run(120, t => _panel.Opacity = 1 - t, Close);
     }
 
     private void OnText()

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using MacMode.Core;
@@ -23,7 +24,13 @@ internal class Popover : ShellWindow
     public static Func<IEnumerable<IntPtr>> KeepAbove { get; set; } = () => [];
     public static event Action? CurrentChanged;
 
+    protected enum Motion { Menu, Grow, SlideLeft }
+    /// <summary>Panelin açılıp kapanırken yaptığı hareket.</summary>
+    protected virtual Motion Entrance => Motion.Menu;
+    private static readonly List<Popover> Leaving = [];
+
     private readonly double _radius;
+    private Grid? _panel;
     protected MonitorInfo Monitor { get; private set; } = null!;
 
     public Popover(double radius) : base(activatable: false, perPixelAlpha: true) => _radius = radius;
@@ -32,7 +39,7 @@ internal class Popover : ShellWindow
     /// <param name="anchorY">Panelin üst (ya da above ise alt) kenarı.</param>
     public void Open(MonitorInfo m, object owner, FrameworkElement body, int anchorX, int anchorY, bool alignRight = false, bool above = false, bool center = false)
     {
-        CloseCurrent();
+        CloseCurrent(animate: false); // menüden menüye geçiş anlıktır
         Monitor = m;
         System.Windows.Documents.TextElement.SetFontFamily(body, Theme.Font); // ölçüm pencereye eklenmeden yapılıyor
         body.UseLayoutRounding = true;
@@ -47,6 +54,8 @@ internal class Popover : ShellWindow
         panel.Margin = new Thickness(Pad);
         panel.Opacity = 0;
         Content = panel;
+        _panel = panel;
+        panel.RenderTransformOrigin = new Point(alignRight ? 1 : center ? .5 : 0, above ? 1 : 0);
         var p = m.Px(Pad);
         Place(new RECT(x - p, y - p, x + w + p, y + h + p));
 
@@ -57,24 +66,50 @@ internal class Popover : ShellWindow
         Show();
         Native.SetWindowPos(Hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         Hotkeys.PushKeys(OnKey);
-        Frames.Run(90, t => panel.Opacity = t);
+        Animate(true);
         CurrentChanged?.Invoke();
     }
 
     protected virtual void OnKey(int vk) { if (vk == 0x1B) CloseCurrent(); }
 
-    public static void CloseCurrent()
+    private void Animate(bool entering, Action? done = null)
+    {
+        var kind = Entrance;
+        var scale = new ScaleTransform(1, 1);
+        var move = new TranslateTransform();
+        _panel!.RenderTransform = kind == Motion.SlideLeft ? move : scale;
+        double width = Width is > 0 and var w ? w : 360;
+        Frames.Run(entering ? kind switch { Motion.Menu => 90, Motion.Grow => 210, _ => 300 } : kind == Motion.SlideLeft ? 210 : 130, t =>
+        {
+            var e = entering ? Frames.EaseOut(t) : 1 - Frames.EaseInOut(t);
+            _panel.Opacity = kind == Motion.SlideLeft ? Math.Min(1, e * 2) : entering ? Math.Min(1, t * 1.6) : e;
+            if (kind == Motion.Grow) scale.ScaleX = scale.ScaleY = entering ? .86 + .14 * Frames.Spring(t) : .94 + .06 * e;
+            else if (kind == Motion.SlideLeft) move.X = (1 - e) * width;
+        }, done);
+    }
+
+    public static void CloseCurrent() => CloseCurrent(animate: true);
+
+    public static void CloseCurrent(bool animate)
     {
         if (Current is not { } c) return;
         Current = null;
         CurrentOwner = null;
         Catcher.Hide();
         Hotkeys.PopKeys();
-        c.Close();
+        if (animate)
+        {
+            // Solarken tıklamalar altındaki pencereye geçsin
+            var ex = (long)Native.GetWindowLongPtr(c.Hwnd, Native.GWL_EXSTYLE);
+            Native.SetWindowLongPtr(c.Hwnd, Native.GWL_EXSTYLE, (IntPtr)(ex | Native.WS_EX_TRANSPARENT));
+            Leaving.Add(c);
+            c.Animate(false, () => { Leaving.Remove(c); c.Close(); });
+        }
+        else c.Close();
         CurrentChanged?.Invoke();
     }
 
-    public static void Shutdown() { CloseCurrent(); Catcher.Dispose(); }
+    public static void Shutdown() { CloseCurrent(animate: false); Leaving.ForEach(l => l.Close()); Leaving.Clear(); Catcher.Dispose(); }
 }
 
 /// <summary>Tüm ekranları kaplayan, alfa=1 (gözle görünmez) yerel pencere. Bellek arabelleği tutmaz.</summary>
@@ -90,7 +125,7 @@ internal sealed class ClickCatcher : IDisposable
     {
         if (msg is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN)
         {
-            Application.Current?.Dispatcher.BeginInvoke(Popover.CloseCurrent);
+            Application.Current?.Dispatcher.BeginInvoke(() => Popover.CloseCurrent());
             return 0;
         }
         return msg == Native.WM_MOUSEACTIVATE ? 3 : Native.DefWindowProc(h, msg, w, l);

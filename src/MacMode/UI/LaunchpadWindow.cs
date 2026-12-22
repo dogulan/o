@@ -80,8 +80,9 @@ internal sealed class LaunchpadWindow : FadeWindow
         Native.SetForegroundWindow(Hwnd);
         Activate();
         _search.Focus();
-        Frames.Run(230, t => _zoom.ScaleX = _zoom.ScaleY = 1.08 - .08 * Frames.EaseOut(t));
-        await FadeTo(1, 190);
+        // macOS: uygulamalar ekranın önünden yerlerine iner, arka plan aynı anda bulanıklaşır
+        Frames.Run(380, t => { _zoom.ScaleX = _zoom.ScaleY = 1.32 - .32 * Frames.EaseOut(t); _pages.Opacity = Math.Min(1, t * 1.5); });
+        await FadeTo(1, 240);
     }
 
     public async void Dismiss(Action? then = null)
@@ -89,8 +90,8 @@ internal sealed class LaunchpadWindow : FadeWindow
         if (_closing) return;
         _closing = true;
         if (then != null) then(); else if (IsActive) Cancelled?.Invoke();
-        Frames.Run(180, t => _zoom.ScaleX = _zoom.ScaleY = 1 + .07 * Frames.EaseOut(t));
-        await FadeTo(0, 170);
+        Frames.Run(230, t => { _zoom.ScaleX = _zoom.ScaleY = 1 + .22 * Frames.EaseInOut(t); _pages.Opacity = 1 - t; });
+        await FadeTo(0, 220);
         Close();
     }
 

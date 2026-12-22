@@ -1,0 +1,447 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using MacMode.Core;
+using MacMode.Interop;
+using MacMode.Sys;
+
+namespace MacMode.UI;
+
+/// <summary>
+/// Tüm pencerelerde Windows'un küçült/büyüt/kapat düğmelerinin yerine kırmızı-sarı-yeşil düğmeleri gösterir.
+/// Uygulamanın penceresine dokunulmaz (stil değişmez, kod yüklenmez): düğme bölgesinin tam üstüne, başlığın kendi
+/// rengiyle boyanmış küçük bir örtü konur. Mac Mode kapanınca örtü yok olur, geriye hiçbir iz kalmaz.
+/// <list type="bullet">
+/// <item>Sıradan başlık çubuğu: çubuğun tamamı örtülür; düğmeler solda, başlık ortada (macOS'taki gibi).</item>
+/// <item>Başlığını kendi çizen uygulama (Chrome, Gezgin, VS Code…): solda sekme/menü olduğundan düğmeler,
+/// Windows düğmelerinin bulunduğu yere konur.</item>
+/// </list>
+/// </summary>
+internal sealed class WindowButtons : IDisposable
+{
+    private const string Class = "MacModeButtons";
+    private const long WS_MINIMIZEBOX = 0x20000, WS_MAXIMIZEBOX = 0x10000, WS_SYSMENU = 0x80000, WS_THICKFRAME = 0x40000;
+    private const double CaptionHeight = 31, Spacing = 20, Radius = 6;
+    private static readonly Geometry[] Glyphs = [.. Ui.Lights.Select(l => Theme.Frozen(l.Glyph))];
+
+    private sealed class Overlay
+    {
+        public required IntPtr Target, Hwnd;
+        public required bool Standard;
+        public long Style;
+        public CaptionButtons Buttons;
+        public RECT Bounds, Frame;
+        public double Scale;
+        public bool Zoomed, Active, Inside;
+        public string Title = "";
+        /// <summary>Başlığın sütun renkleri (BGRA); sıradan başlıkta tek renk yeter.</summary>
+        public byte[]? Colors;
+        public int Hover = -1, Pressed = -1;
+        public bool Shown, Dirty = true;
+    }
+
+    private readonly Dictionary<IntPtr, Overlay> _byTarget = [], _byHwnd = [];
+    /// <summary>Düğmeleri bulunamayan pencereler: kaç kez denendi.</summary>
+    private readonly Dictionary<IntPtr, int> _unknown = [];
+    private readonly Dictionary<uint, bool> _controllable = [];
+    private readonly Func<IntPtr, MonitorInfo?> _screenOf;
+    // Pencere sınıfı süreç boyunca bir kez kaydedilir; ayarla kapatılıp açılsa da aynı yordam yaşar
+    private static readonly Native.WndProc Proc = (h, msg, w, l) => _current is { } c ? c.WndProc(h, msg, w, l) : Native.DefWindowProc(h, msg, w, l);
+    private static WindowButtons? _current;
+    private readonly DispatcherTimer _settle, _hold;
+    private readonly uint _own = (uint)Environment.ProcessId;
+    private IntPtr _active;
+    private int _settleSteps;
+    private Overlay? _holding;
+
+    public Action<IntPtr> Minimize { get; init; } = WindowTracker.Minimize;
+
+    public WindowButtons(Func<IntPtr, MonitorInfo?> screenOf)
+    {
+        _screenOf = screenOf;
+        _current = this;
+        var wc = new Native.WNDCLASS { style = 8 /* CS_DBLCLKS */, lpfnWndProc = Proc, hInstance = Native.GetModuleHandle(null), hCursor = Native.LoadCursor(IntPtr.Zero, 32512), lpszClassName = Class };
+        Native.RegisterClass(ref wc);
+        // Başlık rengi odak değişince kısa bir geçişle değişir; geçiş bitince yeniden okunur.
+        _settle = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(110) };
+        _settle.Tick += (_, _) => { if (++_settleSteps >= 3) _settle.Stop(); Log.Try("Düğme rengi", Settle); };
+        _hold = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+        _hold.Tick += (_, _) => { _hold.Stop(); if (_holding is { Hover: 2, Pressed: -1 } o) ShowTiling(o); };
+    }
+
+    public int Count => _byTarget.Values.Count(o => o.Shown);
+    public IntPtr OverlayOf(IntPtr target) => _byTarget.TryGetValue(target, out var o) && o.Shown ? o.Hwnd : IntPtr.Zero;
+
+    // ---- Pencereleri izleme ----
+
+    /// <summary>Tüm pencereleri tarar: yenilere örtü koyar, kapananlarınkini kaldırır.</summary>
+    public void Sync(IntPtr active)
+    {
+        SetActive(active);
+        var seen = new HashSet<IntPtr>();
+        Native.EnumWindows((h, _) => { if (Eligible(h)) seen.Add(h); return true; }, IntPtr.Zero);
+        foreach (var o in _byTarget.Values.Where(o => !seen.Contains(o.Target)).ToList()) Remove(o);
+        foreach (var h in _unknown.Keys.Where(h => !Native.IsWindow(h)).ToList()) _unknown.Remove(h);
+        foreach (var h in seen) Update(h);
+    }
+
+    /// <summary>Tek pencere taşındı, boyutlandı ya da adı değişti.</summary>
+    public void Follow(IntPtr h)
+    {
+        if (!Eligible(h)) { if (_byTarget.TryGetValue(h, out var o)) Conceal(o); return; }
+        Update(h);
+        Settle(steps: 1);
+    }
+
+    public void SetActive(IntPtr h)
+    {
+        if (h == _active) return;
+        var old = _active;
+        _active = h;
+        foreach (var x in new[] { old, h })
+            if (_byTarget.TryGetValue(x, out var o)) { o.Dirty = true; if (Eligible(x)) Update(x); }
+        Settle(steps: 3);
+    }
+
+    public void Conceal(IntPtr target) { if (_byTarget.TryGetValue(target, out var o)) Conceal(o); }
+
+    private void Settle(int steps) { _settleSteps = Math.Min(_settle.IsEnabled ? _settleSteps : 3, 3 - steps); _settle.Stop(); _settle.Start(); }
+
+    private void Settle()
+    {
+        foreach (var h in _unknown.Where(u => u.Value < 4).Select(u => u.Key).ToList()) if (Eligible(h)) Update(h);
+        if (_byTarget.TryGetValue(_active, out var o) && o.Shown && Sample(o)) Paint(o);
+    }
+
+    private bool Eligible(IntPtr h)
+    {
+        if (!Native.IsWindowVisible(h) || Native.IsIconic(h) || Native.IsCloaked(h)) return false;
+        var style = (long)Native.GetWindowLongPtr(h, Native.GWL_STYLE);
+        if ((style & Native.WS_CAPTION) != Native.WS_CAPTION || (style & WS_SYSMENU) == 0) return false;
+        var ex = (long)Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE);
+        if ((ex & (Native.WS_EX_TOOLWINDOW | 0x400000 /* sağdan sola */ | Native.WS_EX_TRANSPARENT)) != 0) return false;
+        Native.GetWindowThreadProcessId(h, out var pid);
+        if (pid == _own || !Controllable(pid) || _screenOf(h) is not { } m) return false;
+        var r = Native.VisibleBounds(h);
+        if (r.Width < 140 * m.Scale || r.Height < 50 * m.Scale) return false;
+        return Native.ClassName(h) is not ("Progman" or "WorkerW" or "Windows.UI.Core.CoreWindow");
+    }
+
+    /// <summary>
+    /// Yönetici olarak çalışan pencereye (ör. Görev Yöneticisi) Windows, sıradan uygulamaların komut göndermesine
+    /// izin vermez. Çalışmayan düğme göstermektense onların kendi düğmeleri bırakılır.
+    /// </summary>
+    private bool Controllable(uint pid)
+    {
+        if (_controllable.TryGetValue(pid, out var ok)) return ok;
+        return _controllable[pid] = Environment.IsPrivilegedProcess || !Native.IsElevated(pid);
+    }
+
+    private void Update(IntPtr h)
+    {
+        if (_screenOf(h) is not { } m) return;
+        var style = (long)Native.GetWindowLongPtr(h, Native.GWL_STYLE);
+        var zoomed = Native.IsZoomed(h);
+        var frame = Native.VisibleBounds(h);
+        _byTarget.TryGetValue(h, out var o);
+        if (o == null || o.Zoomed != zoomed || Math.Abs(o.Scale - m.Scale) > .001)
+        {
+            // İlk kez görülüyor ya da büyütüldü/küçüldü: düğmelerin yerini yeniden sor
+            var tries = _unknown.GetValueOrDefault(h);
+            if (o == null && tries >= 4) return;
+            var standard = CaptionBottom(h, frame) is var c && c >= 20 * m.Scale;
+            var buttons = CaptionScan.Find((x, y) => Hit(h, frame.Left + x, frame.Top + y), frame.Width, m.Scale);
+            if (standard) buttons = new(buttons?.FromRight ?? (int)(((style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) != 0 ? 3 : 1) * 47 * m.Scale), (int)Math.Min(c, CaptionHeight * m.Scale));
+            if (buttons is not { } b)
+            {
+                _unknown[h] = tries + 1;
+                if (o != null) Conceal(o); // eski yerinde bırakma
+                Settle(steps: 2);
+                return;
+            }
+            _unknown.Remove(h);
+            if (o == null)
+            {
+                o = new Overlay { Target = h, Standard = standard, Hwnd = Create() };
+                if (o.Hwnd == IntPtr.Zero) return;
+                _byTarget[h] = _byHwnd[o.Hwnd] = o;
+            }
+            (o.Standard, o.Buttons, o.Zoomed, o.Scale, o.Dirty) = (standard, b, zoomed, m.Scale, true);
+        }
+
+        var inset = zoomed ? 0 : 1; // pencerenin 1 piksellik kenar çizgisi görünsün
+        var top = frame.Top + inset;
+        var bounds = o.Standard ? new RECT(frame.Left + inset, top, frame.Right - inset, frame.Top + o.Buttons.Bottom - 1)
+            : new RECT(Math.Max(frame.Left, frame.Right - o.Buttons.FromRight), top, frame.Right - inset, frame.Top + o.Buttons.Bottom);
+        if (bounds.Width < 40 || bounds.Height < 12) { Conceal(o); return; }
+        var title = o.Standard ? Native.WindowText(h) : "";
+        var active = h == _active;
+        var resized = bounds.Width != o.Bounds.Width || bounds.Height != o.Bounds.Height;
+        var moved = !bounds.SameAs(o.Bounds);
+        if (resized || title != o.Title || active != o.Active || style != o.Style) o.Dirty = true;
+        (o.Bounds, o.Frame, o.Title, o.Active, o.Style) = (bounds, frame, title, active, style);
+        if (o.Colors == null || resized && !o.Standard) Sample(o);
+
+        if (o.Dirty) Paint(o);
+        else if (moved) Native.SetWindowPos(o.Hwnd, IntPtr.Zero, bounds.Left, bounds.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        Order(o);
+    }
+
+    /// <summary>Örtü, hedefinin hemen üstünde durur: hedefin menüleri ve öndeki pencereler onu örter.</summary>
+    private static void Order(Overlay o)
+    {
+        const uint keep = Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE;
+        if (!o.Shown || Native.GetWindow(o.Hwnd, 2) != o.Target)
+        {
+            var above = Native.GetWindow(o.Target, 3); // GW_HWNDPREV
+            if (above != o.Hwnd) Native.SetWindowPos(o.Hwnd, above, 0, 0, 0, 0, keep | Native.SWP_SHOWWINDOW);
+            else if (!o.Shown) Native.ShowWindow(o.Hwnd, Native.SW_SHOWNA);
+        }
+        o.Shown = true;
+        // Dock gibi "her zaman üstte" bir pencerenin altına yerleştirmek örtüyü de öyle yapmış olmamalı
+        static bool Top(IntPtr h) => ((long)Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
+        if (Top(o.Hwnd) && !Top(o.Target)) Native.SetWindowPos(o.Hwnd, Native.HWND_NOTOPMOST, 0, 0, 0, 0, keep);
+    }
+
+    private static void Conceal(Overlay o)
+    {
+        if (!o.Shown) return;
+        (o.Shown, o.Hover, o.Pressed, o.Inside, o.Dirty) = (false, -1, -1, false, true);
+        Native.ShowWindow(o.Hwnd, Native.SW_HIDE);
+    }
+
+    private void Remove(Overlay o)
+    {
+        // Simge durumundaki ya da başka masaüstündeki pencere geri gelebilir: örtü saklanır
+        if (Native.IsWindow(o.Target)) { Conceal(o); return; }
+        _byTarget.Remove(o.Target);
+        _byHwnd.Remove(o.Hwnd);
+        if (_holding == o) _holding = null;
+        Native.DestroyWindow(o.Hwnd);
+    }
+
+    /// <summary>Görünen çerçevenin üstünden istemci alanına uzaklık; 0 = uygulama başlığını kendi çiziyor.</summary>
+    private static int CaptionBottom(IntPtr h, RECT frame)
+    {
+        var p = new POINT();
+        return Native.ClientToScreen(h, ref p) ? p.Y - frame.Top : 0;
+    }
+
+    /// <summary>Noktanın ne olduğunu pencereye, gerekirse oradaki alt pencereye sorar (WinUI düğmeleri alt penceredir).</summary>
+    private static int Hit(IntPtr top, int x, int y)
+    {
+        var pos = (IntPtr)((y << 16) | (x & 0xFFFF));
+        var h = top;
+        for (var depth = 0; depth < 5; depth++)
+        {
+            if (Native.SendMessageTimeout(h, Native.WM_NCHITTEST, IntPtr.Zero, pos, 2 /* ABORTIFHUNG */, 40, out var hit) == IntPtr.Zero) return depth == 0 ? CaptionScan.Failed : 0;
+            if (hit == 8 || hit == 9 || hit == 20 || hit == 21) return (int)hit;
+            var p = new POINT { X = x, Y = y };
+            Native.ScreenToClient(h, ref p);
+            var child = Native.ChildWindowFromPointEx(h, p, 1 /* CWP_SKIPINVISIBLE */);
+            if (child == IntPtr.Zero || child == h) return (int)hit;
+            h = child;
+        }
+        return 0;
+    }
+
+    // ---- Çizim ----
+
+    /// <summary>Başlığın o anki rengini ekrandan okur. Renk değiştiyse true.</summary>
+    private static bool Sample(Overlay o)
+    {
+        var b = o.Bounds;
+        // Sıradan başlıkta örtünün açıkta bıraktığı son satırdan tek piksel; ötekilerde düğmelerin hemen solundaki sütun
+        var r = o.Standard ? new RECT(b.Left + (int)(20 * o.Scale), b.Bottom, b.Left + (int)(20 * o.Scale) + 1, b.Bottom + 1) : new RECT(b.Left - 2, b.Top, b.Left - 1, b.Bottom);
+        if (Native.GetAncestor(Native.WindowFromPoint(new POINT { X = r.Left, Y = (r.Top + r.Bottom) / 2 }), 2) != o.Target) return false; // önünde başka pencere var
+        if (ScreenGrab.Screen(r) is not { } px) return false;
+        if (o.Colors != null && o.Colors.AsSpan().SequenceEqual(px)) return false;
+        o.Colors = px;
+        return true;
+    }
+
+    private static void Paint(Overlay o)
+    {
+        int w = o.Bounds.Width, h = o.Bounds.Height;
+        double s = o.Scale, dw = w / s, dh = h / s;
+        var px = o.Colors ?? (Theme.Dark ? [0x20, 0x20, 0x20, 255] : [0xF3, 0xF3, 0xF3, 255]);
+        var rows = px.Length / 4;
+        var opaque = (byte[])px.Clone();
+        double lum = 0;
+        for (var i = 0; i < px.Length; i += 4) { opaque[i + 3] = 255; lum += (.114 * px[i] + .587 * px[i + 1] + .299 * px[i + 2]) / 255 / rows; }
+        var dark = lum < .5;
+        var column = BitmapSource.Create(1, rows, 96, 96, PixelFormats.Bgra32, null, opaque, 4);
+
+        var v = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.NearestNeighbor);
+        using (var dc = v.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(s, s));
+            if (!o.Zoomed) dc.PushClip(TopRounded(dw, dh, 7, left: o.Standard));
+            dc.DrawImage(column, new Rect(0, 0, dw, dh));
+            if (!o.Zoomed) dc.Pop();
+            if (o.Standard && o.Title.Length > 0)
+            {
+                var ink = dark ? Theme.B(o.Active ? 0xE6FFFFFF : 0x73FFFFFF) : Theme.B(o.Active ? 0xD9000000 : 0x66000000);
+                var t = new FormattedText(o.Title, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 12.5, ink, s)
+                {
+                    MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, MaxTextWidth = Math.Max(10, dw - 170),
+                };
+                dc.DrawText(t, new Point(Math.Max(85, (dw - t.Width) / 2), (dh - t.Height) / 2));
+            }
+            for (var i = 0; i < 3; i++) Light(dc, o, i, new Point(LightX(o, i), dh / 2), dark);
+        }
+        var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(v);
+        var pixels = new byte[w * h * 4];
+        bmp.CopyPixels(pixels, w * 4, 0);
+        ScreenGrab.UpdateLayered(o.Hwnd, o.Bounds.Left, o.Bounds.Top, w, h, pixels);
+        o.Dirty = false;
+    }
+
+    private static void Light(DrawingContext dc, Overlay o, int i, Point c, bool dark)
+    {
+        var l = Ui.Lights[i];
+        var on = Enabled(o, i) && (o.Active || o.Inside);
+        var fill = on ? Theme.B(l.Fill) : Theme.B(dark ? 0xFF5B5B60 : 0xFFD0D0D4);
+        dc.DrawEllipse(fill, new Pen(on ? Theme.B(l.Edge) : Theme.B(dark ? 0x1FFFFFFFu : 0x24000000u), .6), c, Radius - .3, Radius - .3);
+        if (o.Pressed == i && o.Hover == i) dc.DrawEllipse(Theme.B(0x40000000), null, c, Radius, Radius);
+        if (!o.Inside || !Enabled(o, i)) return;
+        dc.PushTransform(new TranslateTransform(c.X - Radius, c.Y - Radius));
+        dc.DrawGeometry(l.Filled ? Theme.B(l.Ink) : null, l.Filled ? null : new Pen(Theme.B(l.Ink), 1.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Glyphs[i]);
+        dc.Pop();
+    }
+
+    private static Geometry TopRounded(double w, double h, double r, bool left)
+    {
+        var g = new StreamGeometry();
+        using (var c = g.Open())
+        {
+            c.BeginFigure(new Point(0, h), true, true);
+            c.LineTo(new Point(0, left ? r : 0), false, false);
+            if (left) c.ArcTo(new Point(r, 0), new Size(r, r), 0, false, SweepDirection.Clockwise, false, false);
+            c.LineTo(new Point(w - r, 0), false, false);
+            c.ArcTo(new Point(w, r), new Size(r, r), 0, false, SweepDirection.Clockwise, false, false);
+            c.LineTo(new Point(w, h), false, false);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    private static bool Enabled(Overlay o, int i) => i == 0 || (o.Style & (i == 1 ? WS_MINIMIZEBOX : WS_MAXIMIZEBOX)) != 0;
+
+    /// <summary>Düğme merkezinin örtü içindeki yeri (DIP).</summary>
+    private static double LightX(Overlay o, int i) => o.Standard ? 19 + i * Spacing : o.Bounds.Width / o.Scale - 20 - (2 - i) * Spacing;
+
+    // ---- Fare ----
+
+    private static int LightAt(Overlay o, int x)
+    {
+        for (var i = 0; i < 3; i++) if (Math.Abs(x / o.Scale - LightX(o, i)) <= Spacing / 2) return Enabled(o, i) ? i : -1;
+        return -1;
+    }
+
+    private static bool InGroup(Overlay o, int x) => x / o.Scale is var d && d >= LightX(o, 0) - 12 && d <= LightX(o, 2) + 12;
+
+    private IntPtr WndProc(IntPtr h, uint msg, IntPtr w, IntPtr l)
+    {
+        if (!_byHwnd.TryGetValue(h, out var o)) return Native.DefWindowProc(h, msg, w, l);
+        int x = (short)((long)l & 0xFFFF), y = (short)(((long)l >> 16) & 0xFFFF);
+        switch (msg)
+        {
+            case Native.WM_MOUSEACTIVATE: return 3; // MA_NOACTIVATE: kırmızıya basmak pencereyi öne getirmez (macOS'taki gibi)
+            case Native.WM_MOUSEMOVE:
+                var t = new Native.TRACKMOUSEEVENT { cbSize = Marshal.SizeOf<Native.TRACKMOUSEEVENT>(), dwFlags = 2 /* TME_LEAVE */, hwndTrack = h };
+                Native.TrackMouseEvent(ref t);
+                Hover(o, LightAt(o, x), InGroup(o, x));
+                Native.SetCursor(Native.LoadCursor(IntPtr.Zero, Edge(o, x, y) switch { 12 => 32645, 13 => 32642, 14 => 32643, _ => 32512 }));
+                return 0;
+            case Native.WM_MOUSELEAVE: Hover(o, -1, false); return 0;
+            case Native.WM_LBUTTONDOWN:
+                _hold.Stop();
+                if (LightAt(o, x) is var i && i >= 0) { o.Pressed = i; Native.SetCapture(h); Paint(o); return 0; }
+                Drag(o, Edge(o, x, y));
+                return 0;
+            case Native.WM_LBUTTONDBLCLK:
+                if (LightAt(o, x) >= 0) goto case Native.WM_LBUTTONDOWN;
+                if (Enabled(o, 2) && Native.IsWindowEnabled(o.Target)) WindowTracker.ToggleZoom(o.Target);
+                return 0;
+            case Native.WM_LBUTTONUP:
+                if (o.Pressed < 0) return 0;
+                var (p, same) = (o.Pressed, LightAt(o, x) == o.Pressed && y >= 0 && y < o.Bounds.Height);
+                o.Pressed = -1;
+                Native.ReleaseCapture();
+                Paint(o);
+                if (same) Press(o, p);
+                return 0;
+            case Native.WM_CAPTURECHANGED: if (o.Pressed >= 0) { o.Pressed = -1; Paint(o); } return 0;
+            case Native.WM_SETCURSOR: return 1;
+        }
+        return Native.DefWindowProc(h, msg, w, l);
+    }
+
+    private void Hover(Overlay o, int light, bool inside)
+    {
+        if (light == o.Hover && inside == o.Inside) return;
+        (o.Hover, o.Inside) = (light, inside);
+        _hold.Stop();
+        if (light == 2) { _holding = o; _hold.Start(); }
+        Paint(o);
+    }
+
+    private void Press(Overlay o, int light)
+    {
+        // Uygulama kendi açtığı bir pencereyi bekliyorsa (ör. "Kaydedilsin mi?") önce onu göster
+        if (!Native.IsWindowEnabled(o.Target)) { WindowTracker.Activate(Native.GetLastActivePopup(o.Target)); return; }
+        switch (light)
+        {
+            case 0: WindowTracker.CloseWindow(o.Target); break;
+            case 1: Minimize(o.Target); break;
+            default: WindowTracker.ToggleZoom(o.Target); break;
+        }
+    }
+
+    /// <summary>Üst kenar ve köşelerden boyutlandırma (HTTOP, HTTOPLEFT, HTTOPRIGHT), değilse HTCAPTION.</summary>
+    private static int Edge(Overlay o, int x, int y)
+    {
+        if (o.Zoomed || (o.Style & WS_THICKFRAME) == 0 || y > 4 * o.Scale) return 2;
+        return o.Standard && x < 8 * o.Scale ? 13 : x > o.Bounds.Width - 8 * o.Scale ? 14 : 12;
+    }
+
+    /// <summary>Örtüyü sürüklemek pencerenin başlığını sürüklemektir: tıklama hedef pencereye devredilir.</summary>
+    private static void Drag(Overlay o, int hit)
+    {
+        if (!Native.IsWindowEnabled(o.Target)) { WindowTracker.Activate(Native.GetLastActivePopup(o.Target)); return; }
+        Native.GetCursorPos(out var p);
+        if (Native.GetForegroundWindow() != o.Target) WindowTracker.Activate(o.Target);
+        Native.ReleaseCapture();
+        Native.PostMessage(o.Target, Native.WM_NCLBUTTONDOWN, hit, (IntPtr)((p.Y << 16) | (p.X & 0xFFFF)));
+    }
+
+    /// <summary>Yeşil düğmenin üzerinde bekleyince: macOS'taki "Taşı ve Yeniden Boyutlandır" menüsü.</summary>
+    private void ShowTiling(Overlay o)
+    {
+        if (_screenOf(o.Target) is not { } m) return;
+        var h = o.Target;
+        MenuEntry Go(string title, Tile t) => new(title, () => Tiling.Apply(h, t));
+        MacMenu.Show(m, o, [
+            new("Taşı ve Yeniden Boyutlandır", Header: true), Go("Sol", Tile.Left), Go("Sağ", Tile.Right), Go("Üst", Tile.Top), Go("Alt", Tile.Bottom),
+            MenuEntry.Separator, Go("Doldur", Tile.Fill), Go("Ortala", Tile.Center),
+        ], o.Bounds.Left + (int)((LightX(o, 2) - 12) * o.Scale), o.Bounds.Bottom + m.Px(2));
+    }
+
+    private static IntPtr Create() => Native.CreateWindowEx((uint)(Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE), Class, "Mac Mode", 0x80000000, 0, 0, 1, 1,
+        IntPtr.Zero, IntPtr.Zero, Native.GetModuleHandle(null), IntPtr.Zero);
+
+    public void Dispose()
+    {
+        _settle.Stop();
+        _hold.Stop();
+        foreach (var o in _byTarget.Values) Native.DestroyWindow(o.Hwnd);
+        _byTarget.Clear();
+        _byHwnd.Clear();
+        if (_current == this) _current = null;
+    }
+}

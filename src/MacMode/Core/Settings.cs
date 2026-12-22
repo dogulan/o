@@ -5,6 +5,8 @@ using System.Text.Json.Serialization;
 namespace MacMode.Core;
 
 public enum MonitorMode { All, Primary }
+public enum MinimizeEffect { Genie, Scale, Windows }
+public enum StartKey { Launchpad, Spotlight, Windows }
 public enum Appearance { Auto, Light, Dark }
 
 /// <summary>%LOCALAPPDATA%\MacMode\settings.json</summary>
@@ -29,6 +31,16 @@ public sealed class Settings
     public bool DockAutoHide { get; set; }
     /// <summary>null = ilk açılışta yüklü uygulamalara göre otomatik doldurulur.</summary>
     public List<string>? DockPinned { get; set; }
+
+    public MinimizeEffect MinimizeEffect { get; set; } = MinimizeEffect.Genie;
+    /// <summary>Win tuşu neyi açar</summary>
+    public StartKey StartKey { get; set; } = StartKey.Launchpad;
+    /// <summary>Alt+Tab: macOS uygulama değiştiricisi</summary>
+    public bool AppSwitcher { get; set; } = true;
+    /// <summary>Win+Tab: Mission Control</summary>
+    public bool MissionControl { get; set; } = true;
+    /// <summary>Ses tuşlarında macOS göstergesi</summary>
+    public bool VolumeHud { get; set; } = true;
 
     public bool TrafficLights { get; set; } = true;
     public bool GameMode { get; set; } = true;

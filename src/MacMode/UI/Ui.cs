@@ -146,6 +146,14 @@ internal static class Ui
 
     public static void OnClick(UIElement e, Action a) => e.MouseLeftButtonUp += (_, ev) => { ev.Handled = true; a(); };
 
+    /// <summary>Düğme renkleri ve 12 birimlik kutudaki simgeleri.</summary>
+    public static readonly (uint Fill, uint Edge, uint Ink, string Glyph, bool Filled, string Name)[] Lights =
+    [
+        (0xFFFF5F57, 0xFFE0443E, 0xFF4D0000, "M3.7,3.7 L8.3,8.3 M8.3,3.7 L3.7,8.3", false, "Kapat"),
+        (0xFFFEBC2E, 0xFFDEA123, 0xFF985600, "M3,6 L9,6", false, "Küçült"),
+        (0xFF28C840, 0xFF1AAB29, 0xFF006500, "M3.4,8.8 V4.6 L7.6,8.8 Z M8.6,3.4 V7.6 L4.4,3.4 Z", true, "Tam ekran"),
+    ];
+
     /// <summary>Kırmızı-sarı-yeşil düğmeler; üzerine gelince simgeleri görünür.</summary>
     public static StackPanel TrafficLights(Action? close, Action? minimize, Action? zoom, double size = 12, double gap = 8)
     {
@@ -178,9 +186,8 @@ internal static class Ui
             }
             panel.Children.Add(v);
         }
-        Add(0xFFFF5F57, 0xFFE0443E, 0xFF4D0000, "M3.7,3.7 L8.3,8.3 M8.3,3.7 L3.7,8.3", false, close, "Kapat");
-        Add(0xFFFEBC2E, 0xFFDEA123, 0xFF985600, "M3,6 L9,6", false, minimize, "Küçült");
-        Add(0xFF28C840, 0xFF1AAB29, 0xFF006500, "M3.4,8.8 V4.6 L7.6,8.8 Z M8.6,3.4 V7.6 L4.4,3.4 Z", true, zoom, "Tam ekran");
+        var acts = new[] { close, minimize, zoom };
+        for (var i = 0; i < 3; i++) { var l = Lights[i]; Add(l.Fill, l.Edge, l.Ink, l.Glyph, l.Filled, acts[i], l.Name); }
         panel.MouseEnter += (_, _) => symbols.ForEach(s => s.Opacity = 1);
         panel.MouseLeave += (_, _) => symbols.ForEach(s => s.Opacity = 0);
         return panel;

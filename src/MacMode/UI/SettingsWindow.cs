@@ -156,7 +156,7 @@ internal sealed class SettingsWindow : MacWindow
                 S.Appearance = (Appearance)i;
                 _engine.ApplySettings(shell: true);
                 // Renkler pencere kurulurken okunur
-                Close();
+                CloseNow();
                 _engine.OpenSettings();
             }))),
         };
@@ -250,7 +250,14 @@ internal sealed class SettingsWindow : MacWindow
         OpenFolder());
 
     private StackPanel WindowsPage() => Page(
-        Group(Row("Trafik ışıkları", "Etkin pencerenin sol üstünde kırmızı, sarı ve yeşil düğmeler", Switch(S.TrafficLights, v => S.TrafficLights = v))),
+        Group(
+            Row("Mac pencere düğmeleri", "Windows'un küçült, büyüt ve kapat düğmelerinin yerine kırmızı, sarı ve yeşil düğmeler", Switch(S.TrafficLights, v => S.TrafficLights = v)),
+            Row("Küçültme efekti", null, Segments(["Cin", "Ölçek", "Windows"], (int)S.MinimizeEffect, i => { S.MinimizeEffect = (MinimizeEffect)i; _engine.SaveSettings(); }))),
+        Group(
+            Row("Win tuşu", "Başlat menüsünün yerine ne açılsın", Segments(["Launchpad", "Spotlight", "Windows"], (int)S.StartKey, i => { S.StartKey = (StartKey)i; _engine.ApplySettings(); })),
+            Row("Alt+Tab", "Mac uygulama değiştiricisi", Switch(S.AppSwitcher, v => S.AppSwitcher = v)),
+            Row("Win+Tab", "Mission Control", Switch(S.MissionControl, v => S.MissionControl = v)),
+            Row("Ses tuşları", "Windows göstergesinin yerine Mac ses göstergesi", Switch(S.VolumeHud, v => S.VolumeHud = v))),
         Group(Row("Oyun kipi", "Tam ekran oyun ya da video açılınca Dock ve menü çubuğu gizlenir", Switch(S.GameMode, v => S.GameMode = v))),
         Hint("Köşe yuvarlama ve pencere gölgelerini Windows 11 kendisi çizer; Mac Mode bu ayarlara dokunmaz."));
 
@@ -258,7 +265,8 @@ internal sealed class SettingsWindow : MacWindow
     {
         Grid Key(string what, string keys) => Row(what, null, new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 3, 8, 4), Background = Theme.Dark ? Theme.B(0x24FFFFFF) : Theme.B(0x14000000), Child = Ui.Text(keys, 12, Theme.Text, FontWeights.Medium) });
         return Page(
-            Group(Key("Windows Moduna Dön", "Ctrl+Shift+Alt+W"), Key("Spotlight", _engine.SpotlightHotkey ?? "Kullanılamıyor")),
+            Group(Key("Windows Moduna Dön", "Ctrl+Shift+Alt+W"), Key("Spotlight", _engine.SpotlightHotkey ?? "Kullanılamıyor"), Key("Launchpad", S.StartKey == StartKey.Launchpad ? "Win" : "Dock'tan"),
+                Key("Mission Control", S.MissionControl ? "Win+Tab" : "Görünüm menüsünden"), Key("Uygulama değiştir", "Alt+Tab"), Key("Uygulamanın pencereleri arasında geç", "Alt + Tab'ın üstündeki tuş")),
             Group(Key("Sonucun klasörünü aç (Spotlight)", "Ctrl+Enter"), Key("Launchpad'de sayfa değiştir", "Fare tekeri / Page Up-Down"), Key("Menüler arasında gezin", "← →")),
             Hint(_engine.SpotlightHotkey == "Alt+Space" ? "" : "Alt+Space başka bir uygulama tarafından kullanılıyor (ör. PowerToys Run)."));
     }

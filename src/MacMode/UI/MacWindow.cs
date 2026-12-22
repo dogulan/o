@@ -11,6 +11,9 @@ namespace MacMode.UI;
 internal class MacWindow : ShellWindow
 {
     private const double Pad = 40;
+    private readonly ScaleTransform _zoom = new(1, 1);
+    private Grid? _frame;
+    private bool _leaving;
 
     public MacWindow(bool topmost) : base(activatable: true, perPixelAlpha: true)
     {
@@ -42,6 +45,7 @@ internal class MacWindow : ShellWindow
                 root,
             },
         };
+        (_frame, frame.RenderTransform, frame.RenderTransformOrigin, frame.Opacity) = (frame, _zoom, new Point(.5, .5), 0);
         frame.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
         System.Windows.Documents.TextElement.SetFontFamily(root, Theme.Font);
         root.UseLayoutRounding = true;
@@ -52,9 +56,24 @@ internal class MacWindow : ShellWindow
         Place(new RECT(x, y, x + w, y + h));
     }
 
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_leaving || _frame == null || !IsVisible) return;
+        _leaving = true;
+        e.Cancel = true;
+        IsHitTestVisible = false;
+        Frames.Run(150, t => { _frame.Opacity = 1 - t; _zoom.ScaleX = _zoom.ScaleY = 1 - .06 * Frames.EaseInOut(t); }, Close);
+    }
+
+    /// <summary>Animasyonsuz kapanış (çıkışta ya da pencere hemen yeniden açılacaksa).</summary>
+    public void CloseNow() { _leaving = true; Close(); }
+
     public void Present()
     {
+        var first = !IsVisible;
         Show();
+        if (first && _frame is { } f) Frames.Run(230, t => { f.Opacity = Math.Min(1, t * 1.8); _zoom.ScaleX = _zoom.ScaleY = .88 + .12 * Frames.Spring(t); });
         Native.SetForegroundWindow(Hwnd);
         Activate();
     }

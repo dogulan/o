@@ -14,7 +14,7 @@ internal sealed class MenuBarWindow : ShellWindow
 {
     public const double BarHeight = 28;
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
-    private static readonly uint TaskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
+    private static readonly uint TaskbarCreated = Native.RegisterWindowMessage("TaskbarCreated"), ShellHook = Native.RegisterWindowMessage("SHELLHOOK");
 
     private readonly MonitorInfo _monitor;
     private readonly Engine _engine;
@@ -56,14 +56,19 @@ internal sealed class MenuBarWindow : ShellWindow
         _wifi = AddStatus("Wi-Fi", WifiMenu);
         AddStatus("Spotlight", () => _engine.ToggleSpotlight(_monitor)).Child = Glyph.Make("search", 16, _ink);
         AddStatus("Kontrol Merkezi", () => ControlCenter.Toggle(_monitor, _engine, this, RightAnchor)).Child = Glyph.Make("control", 17, _ink);
-        AddStatus("Tarih ve saat", () => Native.SendKeys(0x5B, 'N')).Child = _clock; // Win+N: bildirim merkezi ve takvim
+        Border when = null!;
+        when = AddStatus("Tarih ve saat", () => NotificationCenter.Toggle(_monitor, _engine, when));
+        when.Child = _clock;
 
         var dock = new DockPanel { LastChildFill = false };
         DockPanel.SetDock(_right, Dock.Right);
         dock.Children.Add(_right);
         dock.Children.Add(_left);
+        var slide = new TranslateTransform(0, -BarHeight);
+        IsVisibleChanged += (_, _) => { if (IsVisible) Frames.Run(320, t => slide.Y = -BarHeight * (1 - Frames.EaseOut(t))); };
         Content = new Grid
         {
+            RenderTransform = slide,
             Children =
             {
                 new Border { Background = Glass.ForRegion(m, _bounds) },
@@ -75,7 +80,10 @@ internal sealed class MenuBarWindow : ShellWindow
         RefreshApp();
         RefreshClock();
         Place(_bounds);
+        if (m.Primary) Native.RegisterShellHookWindow(Hwnd); // yanıp sönen pencereler
     }
+
+    protected override void OnClosed(EventArgs e) { Native.DeregisterShellHookWindow(Hwnd); base.OnClosed(e); }
 
     private int RightAnchor => _monitor.Bounds.Right - _monitor.Px(8);
     private int MenuTop => _bounds.Bottom + _monitor.Px(3);
@@ -255,7 +263,8 @@ internal sealed class MenuBarWindow : ShellWindow
         Key("Gerçek Boyut", "Ctrl+0", 0x11, '0'),
         MenuEntry.Separator,
         Key("Tam Ekrana Geç", "F11", 0x7A),
-        new("Mission Control", () => Native.SendKeys(0x5B, 0x09), "Win+Tab"),
+        new("Mission Control", () => _engine.OpenMissionControl(_monitor), "Win+Tab"),
+        new("Launchpad", () => _engine.ToggleLaunchpad(_monitor), _engine.Settings.StartKey == Core.StartKey.Launchpad ? "Win" : ""),
         new("Masaüstünü Göster", () => Native.SendKeys(0x5B, 'D'), "Win+D"),
     ];
 
@@ -264,10 +273,13 @@ internal sealed class MenuBarWindow : ShellWindow
         var h = Target;
         List<MenuEntry> list =
         [
-            new("Küçült", () => WindowTracker.Minimize(h), Enabled: HasWindow),
+            new("Küçült", () => _engine.MinimizeWindow(h), Enabled: HasWindow),
             new("Yakınlaştır", () => WindowTracker.ToggleZoom(h), Enabled: HasWindow),
-            Key("Sola Yerleştir", "Win+←", 0x5B, 0x25),
-            Key("Sağa Yerleştir", "Win+→", 0x5B, 0x27),
+            new("Doldur", () => Tiling.Apply(h, Tile.Fill), Enabled: HasWindow),
+            new("Ortala", () => Tiling.Apply(h, Tile.Center), Enabled: HasWindow),
+            MenuEntry.Separator,
+            new("Sola Yerleştir", () => Tiling.Apply(h, Tile.Left), Enabled: HasWindow),
+            new("Sağa Yerleştir", () => Tiling.Apply(h, Tile.Right), Enabled: HasWindow),
         ];
         var mine = _engine.ActiveAppWindows();
         if (mine.Count > 0) list.Add(MenuEntry.Separator);
@@ -315,6 +327,7 @@ internal sealed class MenuBarWindow : ShellWindow
     protected override IntPtr OnMessage(uint msg, IntPtr w, IntPtr l, ref bool handled)
     {
         if (msg == TaskbarCreated) ExplorerRestarted?.Invoke();
+        else if (msg == ShellHook) _engine.OnShellHook(w, l);
         else if (msg == AppBar.CallbackMessage && w == 1) AppBarMoved?.Invoke(); // ABN_POSCHANGED
         return IntPtr.Zero;
     }

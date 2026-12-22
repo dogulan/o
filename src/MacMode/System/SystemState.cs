@@ -53,6 +53,7 @@ internal static class SystemState
         using var _ = Lock();
         if (SessionSnapshot.TryLoad(AppPaths.Session) is not { } s) return;
         if (cursors) Log.Try("İmleçler", CursorController.Restore);
+        if (wallpaper) LiveWallpaper.Show(s.HiddenWindows);
         if (wallpaper && s.Wallpaper is { } w) Log.Try("Duvar kağıdı", () => WallpaperController.Restore(w));
         foreach (var r in s.Registry.Where(r => r.Key.StartsWith("AppEvents", StringComparison.OrdinalIgnoreCase) ? sounds : wallpaper)) Log.Try("Kayıt: " + r.Key, () => RegistryBackup.Restore(r));
     }
@@ -80,6 +81,7 @@ internal static class SystemState
         Log.Try("Görev çubuğu durumu", () => { if (snap != null) Taskbar.SetState(snap.TaskbarState); });
         Log.Try("Görev çubuğu", Taskbar.Show);
         Log.Try("İmleçler", () => { if (snap?.Cursors != false) CursorController.Restore(); });
+        if (snap?.HiddenWindows is { Count: > 0 } live) Log.Try("Hareketli duvar kağıdı", () => LiveWallpaper.Show(live));
         if (snap?.Wallpaper is { } w) Log.Try("Duvar kağıdı", () => WallpaperController.Restore(w));
         foreach (var r in snap?.Registry ?? []) Log.Try("Kayıt: " + r.Key, () => RegistryBackup.Restore(r));
 
