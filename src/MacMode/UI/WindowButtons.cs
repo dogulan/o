@@ -31,6 +31,11 @@ internal sealed class WindowButtons : IDisposable
     private sealed class Overlay
     {
         public required IntPtr Target, Hwnd;
+        /// <summary>
+        /// Fareyi alan pencere. Sıradan başlıkta örtünün kendisi tıklamayı geçirir (sürükleme, kenara yaslama, çift tıklama
+        /// ve sağ tık Windows'un kendi başlığına gider); yalnızca düğmelerin üstünde görünmez ikinci bir pencere durur.
+        /// </summary>
+        public required IntPtr Hit;
         public required bool Standard;
         public long Style;
         public CaptionButtons Buttons;
@@ -42,6 +47,8 @@ internal sealed class WindowButtons : IDisposable
         public byte[]? Colors;
         public int Hover = -1, Pressed = -1;
         public bool Shown, Dirty = true;
+        public (int, int, long, bool) HitFor;
+        public IntPtr[] Windows => Hit == Hwnd ? [Hwnd] : [Hwnd, Hit];
     }
 
     private readonly Dictionary<IntPtr, Overlay> _byTarget = [], _byHwnd = [];
@@ -180,11 +187,13 @@ internal sealed class WindowButtons : IDisposable
                 return;
             }
             _unknown.Remove(h);
+            if (o != null && o.Standard != standard) { Destroy(o); o = null; }
             if (o == null)
             {
-                o = new Overlay { Target = h, Standard = standard, Hwnd = Create() };
-                if (o.Hwnd == IntPtr.Zero) return;
-                _byTarget[h] = _byHwnd[o.Hwnd] = o;
+                var view = Create(through: standard);
+                o = new Overlay { Target = h, Standard = standard, Hwnd = view, Hit = standard ? Create(through: false) : view };
+                if (o.Hwnd == IntPtr.Zero || o.Hit == IntPtr.Zero) return;
+                _byTarget[h] = _byHwnd[o.Hwnd] = _byHwnd[o.Hit] = o;
             }
             (o.Standard, o.Buttons, o.Zoomed, o.Scale, o.Dirty) = (standard, b, zoomed, m.Scale, true);
         }
@@ -203,41 +212,57 @@ internal sealed class WindowButtons : IDisposable
         if (o.Colors == null || resized && !o.Standard) Sample(o);
 
         if (o.Dirty) Paint(o);
-        else if (moved) Native.SetWindowPos(o.Hwnd, IntPtr.Zero, bounds.Left, bounds.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        else if (moved)
+            Native.SetWindowPos(o.Hwnd, IntPtr.Zero, bounds.Left, bounds.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        if (o.Hit != o.Hwnd && (bounds.Width, bounds.Height, style, zoomed) != o.HitFor) { PaintHit(o); o.HitFor = (bounds.Width, bounds.Height, style, zoomed); }
+        else if (o.Hit != o.Hwnd && moved) Native.SetWindowPos(o.Hit, IntPtr.Zero, bounds.Left, bounds.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
         Order(o);
     }
 
     /// <summary>Örtü, hedefinin hemen üstünde durur: hedefin menüleri ve öndeki pencereler onu örter.</summary>
     private static void Order(Overlay o)
     {
-        const uint keep = Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE;
-        if (!o.Shown || Native.GetWindow(o.Hwnd, 2) != o.Target)
-        {
-            var above = Native.GetWindow(o.Target, 3); // GW_HWNDPREV
-            if (above != o.Hwnd) Native.SetWindowPos(o.Hwnd, above, 0, 0, 0, 0, keep | Native.SWP_SHOWWINDOW);
-            else if (!o.Shown) Native.ShowWindow(o.Hwnd, Native.SW_SHOWNA);
-        }
+        Stack(o.Hwnd, o.Target, o.Shown);
+        if (o.Hit != o.Hwnd) Stack(o.Hit, o.Hwnd, o.Shown);
         o.Shown = true;
+    }
+
+    private static void Stack(IntPtr h, IntPtr below, bool shown)
+    {
+        const uint keep = Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE;
+        if (!shown || Native.GetWindow(h, 2) != below)
+        {
+            var above = Native.GetWindow(below, 3); // GW_HWNDPREV
+            if (above != h) Native.SetWindowPos(h, above, 0, 0, 0, 0, keep | Native.SWP_SHOWWINDOW);
+            else if (!shown) Native.ShowWindow(h, Native.SW_SHOWNA);
+        }
         // Dock gibi "her zaman üstte" bir pencerenin altına yerleştirmek örtüyü de öyle yapmış olmamalı
         static bool Top(IntPtr h) => ((long)Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
-        if (Top(o.Hwnd) && !Top(o.Target)) Native.SetWindowPos(o.Hwnd, Native.HWND_NOTOPMOST, 0, 0, 0, 0, keep);
+        if (Top(h) && !Top(below)) Native.SetWindowPos(h, Native.HWND_NOTOPMOST, 0, 0, 0, 0, keep);
     }
+
+    /// <summary>Pencerelerin üst üste sırası değişti: örtüler yine pencerelerinin hemen üstüne.</summary>
+    public void Restack() { foreach (var o in _byTarget.Values) if (o.Shown && Native.IsWindowVisible(o.Target)) Order(o); }
 
     private static void Conceal(Overlay o)
     {
         if (!o.Shown) return;
         (o.Shown, o.Hover, o.Pressed, o.Inside, o.Dirty) = (false, -1, -1, false, true);
-        Native.ShowWindow(o.Hwnd, Native.SW_HIDE);
+        foreach (var w in o.Windows) Native.ShowWindow(w, Native.SW_HIDE);
     }
 
     private void Remove(Overlay o)
     {
         // Simge durumundaki ya da başka masaüstündeki pencere geri gelebilir: örtü saklanır
         if (Native.IsWindow(o.Target)) { Conceal(o); return; }
+        Destroy(o);
+    }
+
+    private void Destroy(Overlay o)
+    {
         _byTarget.Remove(o.Target);
-        _byHwnd.Remove(o.Hwnd);
         if (_holding == o) _holding = null;
-        Native.DestroyWindow(o.Hwnd);
+        foreach (var w in o.Windows) { _byHwnd.Remove(w); Native.DestroyWindow(w); }
     }
 
     /// <summary>Görünen çerçevenin üstünden istemci alanına uzaklık; 0 = uygulama başlığını kendi çiziyor.</summary>
@@ -350,6 +375,19 @@ internal sealed class WindowButtons : IDisposable
         o.Dirty = false;
     }
 
+    /// <summary>Tıklanabilir yerler: soldaki Mac düğmeleri ve sağda örtülen Windows düğmeleri (yanlışlıkla basılmasın).</summary>
+    private static void PaintHit(Overlay o)
+    {
+        int w = o.Bounds.Width, h = o.Bounds.Height;
+        int left = (int)((LightX(o, 2) + 12) * o.Scale), right = w - (int)(((o.Style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) != 0 ? 3 : 1) * 47 * o.Scale);
+        var top = o.Zoomed || (o.Style & WS_THICKFRAME) == 0 ? 0 : (int)(4 * o.Scale); // üst kenardan boyutlandırma Windows'a kalsın
+        var px = new byte[w * h * 4];
+        for (var y = top; y < h; y++)
+            for (var x = 0; x < w; x++)
+                if (x < left || x >= right) px[(y * w + x) * 4 + 3] = 1; // gözle görülmez, ama fareyi yakalar
+        ScreenGrab.UpdateLayered(o.Hit, o.Bounds.Left, o.Bounds.Top, w, h, px);
+    }
+
     private static void Light(DrawingContext dc, Overlay o, int i, Point c, bool dark)
     {
         var l = Ui.Lights[i];
@@ -405,13 +443,13 @@ internal sealed class WindowButtons : IDisposable
                 var t = new Native.TRACKMOUSEEVENT { cbSize = Marshal.SizeOf<Native.TRACKMOUSEEVENT>(), dwFlags = 2 /* TME_LEAVE */, hwndTrack = h };
                 Native.TrackMouseEvent(ref t);
                 Hover(o, LightAt(o, x), InGroup(o, x));
-                Native.SetCursor(Native.LoadCursor(IntPtr.Zero, Edge(o, x, y) switch { 12 => 32645, 13 => 32642, 14 => 32643, _ => 32512 }));
+                Native.SetCursor(Native.LoadCursor(IntPtr.Zero, 32512));
                 return 0;
             case Native.WM_MOUSELEAVE: Hover(o, -1, false); return 0;
             case Native.WM_LBUTTONDOWN:
                 _hold.Stop();
                 if (LightAt(o, x) is var i && i >= 0) { o.Pressed = i; Native.SetCapture(h); Paint(o); return 0; }
-                Drag(o, Edge(o, x, y));
+                if (Native.GetForegroundWindow() != o.Target) WindowTracker.Activate(Native.IsWindowEnabled(o.Target) ? o.Target : Native.GetLastActivePopup(o.Target));
                 return 0;
             case Native.WM_LBUTTONDBLCLK:
                 if (LightAt(o, x) >= 0) goto case Native.WM_LBUTTONDOWN;
@@ -452,23 +490,6 @@ internal sealed class WindowButtons : IDisposable
         }
     }
 
-    /// <summary>Üst kenar ve köşelerden boyutlandırma (HTTOP, HTTOPLEFT, HTTOPRIGHT), değilse HTCAPTION.</summary>
-    private static int Edge(Overlay o, int x, int y)
-    {
-        if (o.Zoomed || (o.Style & WS_THICKFRAME) == 0 || y > 4 * o.Scale) return 2;
-        return o.Standard && x < 8 * o.Scale ? 13 : x > o.Bounds.Width - 8 * o.Scale ? 14 : 12;
-    }
-
-    /// <summary>Örtüyü sürüklemek pencerenin başlığını sürüklemektir: tıklama hedef pencereye devredilir.</summary>
-    private static void Drag(Overlay o, int hit)
-    {
-        if (!Native.IsWindowEnabled(o.Target)) { WindowTracker.Activate(Native.GetLastActivePopup(o.Target)); return; }
-        Native.GetCursorPos(out var p);
-        if (Native.GetForegroundWindow() != o.Target) WindowTracker.Activate(o.Target);
-        Native.ReleaseCapture();
-        Native.PostMessage(o.Target, Native.WM_NCLBUTTONDOWN, hit, (IntPtr)((p.Y << 16) | (p.X & 0xFFFF)));
-    }
-
     /// <summary>Yeşil düğmenin üzerinde bekleyince: macOS'taki "Taşı ve Yeniden Boyutlandır" menüsü.</summary>
     private void ShowTiling(Overlay o)
     {
@@ -481,14 +502,14 @@ internal sealed class WindowButtons : IDisposable
         ], o.Bounds.Left + (int)((LightX(o, 2) - 12) * o.Scale), o.Bounds.Bottom + m.Px(2));
     }
 
-    private static IntPtr Create() => Native.CreateWindowEx((uint)(Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE), Class, "Mac Mode", 0x80000000, 0, 0, 1, 1,
+    private static IntPtr Create(bool through) => Native.CreateWindowEx((uint)(Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | (through ? Native.WS_EX_TRANSPARENT : 0)), Class, "Mac Mode", 0x80000000, 0, 0, 1, 1,
         IntPtr.Zero, IntPtr.Zero, Native.GetModuleHandle(null), IntPtr.Zero);
 
     public void Dispose()
     {
         _settle.Stop();
         _hold.Stop();
-        foreach (var o in _byTarget.Values) Native.DestroyWindow(o.Hwnd);
+        foreach (var h in _byHwnd.Keys.ToList()) Native.DestroyWindow(h);
         _byTarget.Clear();
         _byHwnd.Clear();
         if (_current == this) _current = null;

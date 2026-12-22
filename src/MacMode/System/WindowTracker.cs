@@ -35,7 +35,16 @@ internal sealed class WindowTracker : IDisposable
     private readonly Dictionary<uint, IntPtr> _moveHooks = [];
 
     /// <summary>Tam ekran oyunda yalnızca etkin pencere izlenir; ötekiler süreci uyandırmaz.</summary>
-    public bool ActiveOnly { get; set { if (field == value) return; field = value; HookMoves(); } }
+    public bool ActiveOnly { get; set { if (field == value) return; field = value; HookMoves(); HookOrder(); } }
+
+    /// <summary>Pencerelerin üst üste sırası değişti.</summary>
+    public event Action? Reordered;
+    private IntPtr _orderHook;
+    private void HookOrder()
+    {
+        if (_orderHook != IntPtr.Zero) { Native.UnhookWinEvent(_orderHook); _orderHook = IntPtr.Zero; }
+        if (!ActiveOnly) _orderHook = Native.SetWinEventHook(Native.EVENT_OBJECT_REORDER, Native.EVENT_OBJECT_REORDER, IntPtr.Zero, _proc, 0, 0, 2);
+    }
 
     public WindowTracker()
     {
@@ -46,6 +55,7 @@ internal sealed class WindowTracker : IDisposable
         Hook(Native.EVENT_SYSTEM_MINIMIZESTART, Native.EVENT_SYSTEM_MINIMIZEEND);
         Hook(Native.EVENT_OBJECT_DESTROY, Native.EVENT_OBJECT_HIDE);
         Hook(Native.EVENT_OBJECT_CLOAKED, Native.EVENT_OBJECT_UNCLOAKED);
+        HookOrder();
         Refresh();
         SetActive(Native.GetForegroundWindow());
     }
@@ -56,8 +66,11 @@ internal sealed class WindowTracker : IDisposable
         if (h != IntPtr.Zero) _hooks.Add(h);
     }
 
+    private static readonly IntPtr Desktop = Native.GetDesktopWindow();
+
     private void OnEvent(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time)
     {
+        if (ev == Native.EVENT_OBJECT_REORDER) { if (hwnd == Desktop) Reordered?.Invoke(); return; }
         if (obj != 0 || child != 0 || hwnd == IntPtr.Zero) return;
         switch (ev)
         {
@@ -70,11 +83,11 @@ internal sealed class WindowTracker : IDisposable
                 Moved?.Invoke(hwnd);
                 break;
             case Native.EVENT_OBJECT_DESTROY:
-                if (_identity.Remove(hwnd)) Queue();
+                if (_identity.Remove(hwnd)) { Moved?.Invoke(hwnd); Queue(); }
                 break;
             default:
                 if (Native.GetAncestor(hwnd, 2) != hwnd) return; // yalnızca üst düzey pencereler
-                if (ev is Native.EVENT_SYSTEM_MINIMIZESTART or Native.EVENT_SYSTEM_MINIMIZEEND) Moved?.Invoke(hwnd);
+                if (ev is Native.EVENT_SYSTEM_MINIMIZESTART or Native.EVENT_SYSTEM_MINIMIZEEND or Native.EVENT_OBJECT_HIDE or Native.EVENT_OBJECT_CLOAKED) Moved?.Invoke(hwnd);
                 Queue();
                 break;
         }
@@ -86,8 +99,10 @@ internal sealed class WindowTracker : IDisposable
     /// </summary>
     private void Foreground(IntPtr hwnd)
     {
+        var start = Environment.TickCount64;
         if (IsTransient(Root(hwnd))) hwnd = Native.GetForegroundWindow();
         if (Root(hwnd) != Active) SetActive(hwnd); else ActiveChanged?.Invoke();
+        if (Environment.TickCount64 - start is var ms && ms > 300) Log.Info($"Etkin pencere yavaş değişti: {ms} ms");
     }
 
     private static IntPtr Root(IntPtr h) => Native.GetAncestor(h, 2) is var r && r != IntPtr.Zero ? r : h;
@@ -143,6 +158,7 @@ internal sealed class WindowTracker : IDisposable
 
     public void Refresh()
     {
+        var start = Environment.TickCount64;
         var list = new List<AppWindow>();
         Native.EnumWindows((h, _) => { if (Describe(h) is { } w) list.Add(w); return true; }, IntPtr.Zero);
         var changed = list.Count != Windows.Count || !list.Select(w => (w.Hwnd, w.Aumid, w.Path)).ToHashSet().SetEquals(Windows.Select(w => (w.Hwnd, w.Aumid, w.Path)));
@@ -152,6 +168,7 @@ internal sealed class WindowTracker : IDisposable
         if (Native.GetForegroundWindow() is var front && front != IntPtr.Zero && !IsTransient(Root(front)) && Root(front) != Active && !(IsDesktop(front) && Active == IntPtr.Zero)) SetActive(front);
         if (changed) WindowsChanged?.Invoke();
         Refreshed?.Invoke();
+        if (Environment.TickCount64 - start is var ms && ms > 300) Log.Info($"Pencere listesi yavaş yenilendi: {ms} ms");
     }
 
     private AppWindow? Describe(IntPtr h)
@@ -231,5 +248,7 @@ internal sealed class WindowTracker : IDisposable
         foreach (var h in _moveHooks.Values) Native.UnhookWinEvent(h);
         _hooks.Clear();
         _moveHooks.Clear();
+        if (_orderHook != IntPtr.Zero) Native.UnhookWinEvent(_orderHook);
+        _orderHook = IntPtr.Zero;
     }
 }

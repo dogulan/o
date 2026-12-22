@@ -157,6 +157,7 @@ internal sealed class Engine
             Tracker.Moved += h => { if (h == Tracker.Active) OnActiveMoved(); else _buttons?.Follow(h); };
             Tracker.WindowsChanged += OnActiveMoved;
             Tracker.Refreshed += SyncButtons;
+            Tracker.Reordered += () => _buttons?.Restack();
             Tracker.StartMenuOpened += () => { if (Settings.StartKey != StartKey.Windows && _fullscreen == null) OpenStart(); };
             Popover.KeepAbove = () => _bars.Select(b => b.Hwnd);
             Popover.CurrentChanged += () => _bars.ForEach(b => b.RefreshHighlight());

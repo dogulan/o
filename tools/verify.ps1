@@ -257,9 +257,9 @@ try {
   Start-Sleep 9; Shot "dugme-1-cok-pencere"
   foreach ($w in [V]::Apps()) {
     [uint32]$wp = 0; [void][V]::Pid($w, [ref]$wp); if ($wp -eq $Main.Id) { continue }
-    [void][V]::Front($w); Start-Sleep -Milliseconds 900
+    [void][V]::Front($w); $sw = [Diagnostics.Stopwatch]::StartNew(); [void](Wait-For { [V]::Buttons($w) -ne 0 } 6000); $late = $sw.ElapsedMilliseconds; Start-Sleep -Milliseconds 900
     $o = [V]::Buttons($w); $f = [V]::Frame($w); $b = [V]::Frame($o)
-    Check "Mac düğmeleri: $([V]::Text($w)) [$([V]::Class($w))]" ($o -ne 0 -and -not [V]::Topmost($o)) "pencere $($f.l),$($f.t),$($f.r),$($f.b) örtü $($b.l),$($b.t),$($b.r),$($b.b) öndeki: $([V]::GetForegroundWindow() -eq $w)"
+    Check "Mac düğmeleri: $([V]::Text($w)) [$([V]::Class($w))]" ($o -ne 0 -and -not [V]::Topmost($o)) "pencere $($f.l),$($f.t),$($f.r),$($f.b) örtü $($b.l),$($b.t),$($b.r),$($b.b) öndeki: $([V]::GetForegroundWindow() -eq $w), $late ms"
     Shot ("dugme-2-" + [V]::Class($w)).Replace(".", "").Replace("#", "")
   }
   $third = Start-Process notepad -PassThru; Start-Sleep 2; $third.Refresh(); $tw = $third.MainWindowHandle
