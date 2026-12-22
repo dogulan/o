@@ -31,7 +31,11 @@ internal sealed class WindowTracker : IDisposable
     /// <summary>Windows'un Başlat menüsü öne geldi.</summary>
     public event Action? StartMenuOpened;
 
-    private IntPtr _moveHook;
+    /// <summary>İş parçacığı → konum/ad dinleyicisi. Yalnızca pencere sahibi iş parçacıkları dinlenir; imleç gibi genel gürültü gelmez.</summary>
+    private readonly Dictionary<uint, IntPtr> _moveHooks = [];
+
+    /// <summary>Tam ekran oyunda yalnızca etkin pencere izlenir; ötekiler süreci uyandırmaz.</summary>
+    public bool ActiveOnly { get; set { if (field == value) return; field = value; HookMoves(); } }
 
     public WindowTracker()
     {
@@ -59,7 +63,7 @@ internal sealed class WindowTracker : IDisposable
         {
             case Native.EVENT_SYSTEM_FOREGROUND:
                 if (StartMenuOpened != null && IsStartMenu(hwnd)) { StartMenuOpened(); break; }
-                SetActive(hwnd);
+                Foreground(hwnd);
                 Queue();
                 break;
             case Native.EVENT_OBJECT_LOCATIONCHANGE or Native.EVENT_OBJECT_NAMECHANGE:
@@ -76,25 +80,41 @@ internal sealed class WindowTracker : IDisposable
         }
     }
 
+    /// <summary>
+    /// UWP uygulamaları (Ayarlar gibi) öne gelirken önce içteki CoreWindow bildirilir. O sırada çerçevesi henüz
+    /// bağlanmamış olabilir; o yüzden Windows'un şu an önde saydığı pencereye de bakılır.
+    /// </summary>
+    private void Foreground(IntPtr hwnd)
+    {
+        if (IsTransient(Root(hwnd))) hwnd = Native.GetForegroundWindow();
+        if (Root(hwnd) != Active) SetActive(hwnd); else ActiveChanged?.Invoke();
+    }
+
+    private static IntPtr Root(IntPtr h) => Native.GetAncestor(h, 2) is var r && r != IntPtr.Zero ? r : h;
+
+    private void HookMoves()
+    {
+        var wanted = new HashSet<uint>();
+        foreach (var h in ActiveOnly ? [Active] : Windows.Select(w => w.Hwnd).Append(Active))
+            if (h != IntPtr.Zero && Native.GetWindowThreadProcessId(h, out _) is var tid && tid != 0) wanted.Add(tid);
+        foreach (var t in _moveHooks.Keys.Where(t => !wanted.Contains(t)).ToList()) { Native.UnhookWinEvent(_moveHooks[t]); _moveHooks.Remove(t); }
+        foreach (var t in wanted)
+            if (!_moveHooks.ContainsKey(t) && Native.SetWinEventHook(Native.EVENT_OBJECT_LOCATIONCHANGE, Native.EVENT_OBJECT_NAMECHANGE, IntPtr.Zero, _proc, 0, t, 2) is var hook && hook != IntPtr.Zero) _moveHooks[t] = hook;
+    }
+
     private void Queue() { if (!_refresh.IsEnabled) _refresh.Start(); }
 
     private void SetActive(IntPtr hwnd)
     {
-        hwnd = Native.GetAncestor(hwnd, 2) is var root && root != IntPtr.Zero ? root : hwnd;
+        hwnd = Root(hwnd);
         Native.GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == _own || hwnd == IntPtr.Zero) return;
         if (IsTransient(hwnd)) return;
         var desktop = IsDesktop(hwnd);
         var now = desktop ? IntPtr.Zero : hwnd;
 
-        if (_moveHook != IntPtr.Zero) { Native.UnhookWinEvent(_moveHook); _moveHook = IntPtr.Zero; }
-        if (!desktop)
-        {
-            // Yalnızca etkin pencerenin iş parçacığı dinlenir; imleç hareketleri gibi gürültü gelmez.
-            var tid = Native.GetWindowThreadProcessId(hwnd, out _);
-            _moveHook = Native.SetWinEventHook(Native.EVENT_OBJECT_LOCATIONCHANGE, Native.EVENT_OBJECT_NAMECHANGE, IntPtr.Zero, _proc, 0, tid, 2);
-        }
         Active = now;
+        HookMoves();
         ActiveChanged?.Invoke();
     }
 
@@ -127,7 +147,9 @@ internal sealed class WindowTracker : IDisposable
         Native.EnumWindows((h, _) => { if (Describe(h) is { } w) list.Add(w); return true; }, IntPtr.Zero);
         var changed = list.Count != Windows.Count || !list.Select(w => (w.Hwnd, w.Aumid, w.Path)).ToHashSet().SetEquals(Windows.Select(w => (w.Hwnd, w.Aumid, w.Path)));
         Windows = list; // EnumWindows z-sırasında gelir: ilk pencere en son kullanılandır
-        if (Active != IntPtr.Zero && !Native.IsWindow(Active)) SetActive(Native.GetForegroundWindow());
+        HookMoves();
+        // Kaçan bir odak olayı kalmasın: öndeki pencere ile kayıt aynı olmalı
+        if (Native.GetForegroundWindow() is var front && front != IntPtr.Zero && !IsTransient(Root(front)) && Root(front) != Active && !(IsDesktop(front) && Active == IntPtr.Zero)) SetActive(front);
         if (changed) WindowsChanged?.Invoke();
         Refreshed?.Invoke();
     }
@@ -206,8 +228,8 @@ internal sealed class WindowTracker : IDisposable
     {
         _refresh.Stop();
         foreach (var h in _hooks) Native.UnhookWinEvent(h);
-        if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook);
+        foreach (var h in _moveHooks.Values) Native.UnhookWinEvent(h);
         _hooks.Clear();
-        _moveHook = IntPtr.Zero;
+        _moveHooks.Clear();
     }
 }

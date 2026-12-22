@@ -64,6 +64,9 @@ public static class V {
   public static IntPtr[] Apps() { var l = new System.Collections.Generic.List<IntPtr>(); EnumWindows((h, _) => { R r = Frame(h); int c; DwmInt(h, 14, out c, 4); if (IsWindowVisible(h) && !IsIconic(h) && c == 0 && Text(h) != "" && r.r - r.l > 200 && r.b - r.t > 80 && ((long)GetWindowLongPtrW(h, -16) & 0xC80000) == 0xC80000) l.Add(h); return true; }, IntPtr.Zero); return l.ToArray(); }
   [DllImport("dwmapi", EntryPoint="DwmGetWindowAttribute")] static extern int DwmInt(IntPtr h, int a, out int r, int s);
   public static void Drag(int x, int y, int dx, int dy) { Move(x, y); System.Threading.Thread.Sleep(150); mouse_event(2,0,0,0,UIntPtr.Zero); System.Threading.Thread.Sleep(150); for (int i = 1; i <= 10; i++) { SetCursorPos(x + dx*i/10, y + dy*i/10); mouse_event(1,0,0,0,UIntPtr.Zero); System.Threading.Thread.Sleep(25); } System.Threading.Thread.Sleep(100); mouse_event(4,0,0,0,UIntPtr.Zero); }
+  // Windows, son girdiyi alan sürece öne getirme hakkı verir: etkisiz bir tuş yeter
+  public static bool Front(IntPtr h) { for (int i = 0; i < 6; i++) { keybd_event(0xE8, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 2, UIntPtr.Zero); System.Threading.Thread.Sleep(60); SetForegroundWindow(h); System.Threading.Thread.Sleep(60); if (GetForegroundWindow() == h) return true; } return false; }
+  public static string Order(IntPtr h) { var s = new StringBuilder(); int n = 0; for (var p = GetWindow(h, 3); p != IntPtr.Zero && n < 8; p = GetWindow(p, 3), n++) { R r = Frame(p); s.Append(Class(p) + (IsWindowVisible(p) ? "+" : "-") + r.l + "," + r.t + "," + r.r + "," + r.b + " | "); } return s.ToString(); }
   public static void Key(byte k, bool down) { keybd_event(k, 0, down ? 0u : 2u, UIntPtr.Zero); }
   public static string Wallpaper() { var s = new StringBuilder(1024); SystemParametersInfo(0x73, 1024, s, 0); return s.ToString(); }
   public static int BarState() { var d = new ABD(); d.cb = Marshal.SizeOf(d); return (int)SHAppBarMessage(4, ref d); }
@@ -118,7 +121,7 @@ function Save-Shot($bmp, [string]$Name) {
 }
 # Penceredeki 1., 2., 3. Mac düğmesinin ortası. Sıradan başlıkta solda, kendi başlığını çizen uygulamada sağdadır.
 function Light($Wnd, [int]$I) {
-  $o = [V]::Buttons($Wnd); if ($o -eq 0) { throw "Mac düğmesi yok: $([V]::Text($Wnd))" }
+  $o = [V]::Buttons($Wnd); if ($o -eq 0) { throw "Mac düğmesi yok: $([V]::Text($Wnd)) üstündekiler: $([V]::Order($Wnd))" }
   $b = [V]::Frame($o); $f = [V]::Frame($Wnd); $left = ($b.l - $f.l) -lt 20
   $x = if ($left) { $b.l + 19 + 20 * $I } else { $b.r - 20 - 20 * (2 - $I) }
   @($x, [int](($b.t + $b.b) / 2))
@@ -205,7 +208,7 @@ try {
   $edge = Start-Process notepad -PassThru; Start-Sleep 2; $edge.Refresh(); $edgeWnd = $edge.MainWindowHandle
   if ($edgeWnd -eq $probeWnd -or -not $edgeWnd) { throw "İkinci deneme penceresi açılamadı" }
   [void][V]::MoveWindow($edgeWnd, $ScreenW - 560, 200, 620, 300, $true)
-  [void][V]::MoveWindow($probeWnd, 60, 0, 620, 420, $true); [void][V]::SetForegroundWindow($probeWnd); Start-Sleep 2
+  [void][V]::MoveWindow($probeWnd, 60, 0, 620, 420, $true); [void][V]::Front($probeWnd); Start-Sleep 2
   $script:BeforePixels = Pixels
   $script:Before = State
   Write-Host "Başlangıç:"; $Before | Format-Table -Auto | Out-String | Write-Host
@@ -237,7 +240,7 @@ try {
   $p = Find-Dock "Launchpad"; [V]::Move($p[0], $p[1]); Start-Sleep -Milliseconds 700; Shot "tur-5-dock"
   [V]::Click($p[0], $p[1]); Start-Sleep 3; Shot "tur-6-launchpad"; [V]::Keys(0x1B); Start-Sleep 1
   $p = Find-Dock "Çöp Sepeti"; [V]::Right($p[0], $p[1]); Start-Sleep 1; Shot "tur-7-dock-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
-  [void][V]::MoveWindow($probeWnd, 160, 140, 620, 420, $true); [void][V]::SetForegroundWindow($probeWnd); Start-Sleep 1; Shot "tur-8-trafik-isiklari"
+  [void][V]::MoveWindow($probeWnd, 160, 140, 620, 420, $true); [void][V]::Front($probeWnd); Start-Sleep 1; Shot "tur-8-trafik-isiklari"
   [V]::Keys(0x12, 0x20); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("not"); Start-Sleep 2; Shot "tur-9-spotlight"
   [System.Windows.Forms.SendKeys]::SendWait("^a"); [System.Windows.Forms.SendKeys]::SendWait("butce"); Start-Sleep 2; Shot "tur-10-spotlight-dosya"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 200; [V]::Keys(0x1B); Start-Sleep 1
   Click-Ui "Apple menüsü"; Start-Sleep -Milliseconds 800; Click-Ui "Mac Mode Ayarları…"; Start-Sleep 2; Shot "tur-11-ayarlar"
@@ -252,13 +255,13 @@ try {
   Start-Sleep 9; Shot "dugme-1-cok-pencere"
   foreach ($w in [V]::Apps()) {
     [uint32]$wp = 0; [void][V]::Pid($w, [ref]$wp); if ($wp -eq $Main.Id) { continue }
-    [void][V]::SetForegroundWindow($w); Start-Sleep -Milliseconds 900
+    [void][V]::Front($w); Start-Sleep -Milliseconds 900
     $o = [V]::Buttons($w); $f = [V]::Frame($w); $b = [V]::Frame($o)
-    Check "Mac düğmeleri: $([V]::Text($w)) [$([V]::Class($w))]" ($o -ne 0 -and -not [V]::Topmost($o)) "pencere $($f.l),$($f.t),$($f.r),$($f.b) örtü $($b.l),$($b.t),$($b.r),$($b.b)"
+    Check "Mac düğmeleri: $([V]::Text($w)) [$([V]::Class($w))]" ($o -ne 0 -and -not [V]::Topmost($o)) "pencere $($f.l),$($f.t),$($f.r),$($f.b) örtü $($b.l),$($b.t),$($b.r),$($b.b) öndeki: $([V]::GetForegroundWindow() -eq $w)"
     Shot ("dugme-2-" + [V]::Class($w)).Replace(".", "")
   }
   $third = Start-Process notepad -PassThru; Start-Sleep 2; $third.Refresh(); $tw = $third.MainWindowHandle
-  [void][V]::MoveWindow($tw, 300, 160, 560, 380, $true); [void][V]::SetForegroundWindow($tw); Start-Sleep 1
+  [void][V]::MoveWindow($tw, 300, 160, 560, 380, $true); [void][V]::Front($tw); Start-Sleep 1
   $f = [V]::Frame($tw); [V]::Drag($f.l + 280, $f.t + 15, 90, 60); Start-Sleep -Milliseconds 500; $n = [V]::Frame($tw)
   Check "Başlıktan sürükleme" (($n.l - $f.l) -eq 90 -and ($n.t - $f.t) -eq 60) "$($n.l - $f.l),$($n.t - $f.t)"
   $p = Light $tw 2; [V]::Move($p[0], $p[1]); Start-Sleep -Milliseconds 300; Shot "dugme-3-uzerinde"; Start-Sleep 1; Shot "dugme-4-yerlestirme-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
@@ -269,7 +272,7 @@ try {
   Check "Sarı: küçülttü" (Wait-For { [V]::IsIconic($tw) }); Start-Sleep 1
   $p = Find-Dock "Notlar"; [V]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 500; if ([V]::IsIconic($tw)) { [V]::Click($p[0], $p[1]) }
   Check "Dock'tan geri açıldı" (Wait-For { -not [V]::IsIconic($tw) }) "$before3 / $([V]::Rect($tw))"; Start-Sleep 1; Shot "dugme-6-geri-acildi"
-  [void][V]::SetForegroundWindow($tw); Start-Sleep 1; $p = Light $tw 0; [V]::Click($p[0], $p[1])
+  [void][V]::Front($tw); Start-Sleep 1; $p = Light $tw 0; [V]::Click($p[0], $p[1])
   Check "Kırmızı: kapattı" (Wait-For { -not [V]::IsWindow($tw) })
 
   Write-Host "1bb) Klavye ve Mission Control"
@@ -289,7 +292,7 @@ try {
   Check "Çok pencere açıkken CPU ~%0" ($cpu -lt 1) ("%{0:N2}" -f $cpu); Ram "çok pencere"
   foreach ($w in [V]::Apps()) { if ([V]::Class($w) -in "CabinetWClass", "ApplicationFrameWindow", "Chrome_WidgetWin_1") { $p = Light $w 0; [V]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 900 } }
   Check "Açılan pencereler kırmızı düğmeyle kapandı" (-not ([V]::Apps() | Where-Object { [V]::Class($_) -in "CabinetWClass", "ApplicationFrameWindow", "Chrome_WidgetWin_1" }))
-  [void][V]::Animations([int]$anim); [void][V]::SetForegroundWindow($probeWnd); Start-Sleep 1
+  [void][V]::Animations([int]$anim); [void][V]::Front($probeWnd); Start-Sleep 1
 
   Write-Host "1c) Oyun kipi"
   $seen = [V]::Visible($Main.Id)

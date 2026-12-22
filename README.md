@@ -36,9 +36,14 @@ Aşağıdakilerin hepsi aynı işi yapar:
 | Menü çubuğu | Apple menüsü, etkin uygulamanın adı ve menüleri, Wi-Fi, Bluetooth, ses, pil, saat |
 | Kontrol Merkezi | Wi-Fi ve Bluetooth anahtarı, parlaklık ve ses sürgüsü, medya denetimi, koyu görünüm |
 | Dock | Büyüyen ikonlar, açılırken zıplama, çalışan uygulama noktası, dolu/boş çöp sepeti, sürükleyerek sıralama |
-| Launchpad | Tüm uygulamalar, sayfalar, yazarak arama |
+| Launchpad | **Win** tuşu Başlat menüsü yerine Launchpad'i açar; tüm uygulamalar, sayfalar, yazarak arama |
 | Spotlight | **Alt+Space**: uygulama, dosya, ayar, hesap (`12,5*4+3`), web araması |
-| Pencereler | Etkin pencere için kırmızı-sarı-yeşil düğmeler |
+| Pencereler | Windows'un küçült/büyüt/kapat düğmelerinin yerinde kırmızı-sarı-yeşil düğmeler. Yeşilin üzerinde bekleyince yerleştirme menüsü |
+| Mission Control | **Win+Tab**: tüm pencereler canlı görüntüleriyle yan yana |
+| Uygulama değiştirici | **Alt+Tab**: uygulamalar arasında geçiş. **Alt + Tab'ın üstündeki tuş**: aynı uygulamanın pencereleri |
+| Bildirim Merkezi | Saate tıklayınca takvim, saat, pil ve çalan parça; Windows bildirimlerine düğme |
+| Animasyonlar | Pencere Dock'a cin gibi süzülür ve geri açılır; Dock ikonları büyüyerek gelir, bildirimde zıplar; paneller yaylanarak açılır, solarak kapanır |
+| Ses göstergesi | Ses tuşlarında ekranın altında 16 bölmeli Mac göstergesi |
 | Görünüm | macOS tarzı imleç seti, üç duvar kağıdı, sistem sesleri |
 | Oyun kipi | Tam ekran oyun ya da video açılınca Dock ve menü çubuğu gizlenir |
 | Ekranlar | Tüm ekranlar ya da yalnızca ana ekran |
@@ -67,17 +72,22 @@ Tercihler: Apple menüsü → **Mac Mode Ayarları…**
 3. Küçük bir bekçi süreç ana uygulamayı izler. Uygulama çökerse ya da Görev Yöneticisi'nden kapatılırsa Windows'u o geri getirir.
 4. Elektrik kesilirse sonraki oturum açılışında tek seferlik (`RunOnce`) geri yükleme çalışır.
 
+Win, Alt+Tab, Win+Tab ve ses tuşları bir klavye kancasıyla yakalanır. Kanca Mac Mode'un kendi sürecinde çalışır, basılan tuşları kaydetmez, süreç kapanınca kendiliğinden yok olur ve tam ekran oyunda kaldırılır. Ayarlar → Pencere ve Oyun bölümünden her biri kapatılabilir.
+
 `explorer.exe` ve `System32` değiştirilmez. Görev çubuğu yalnızca gizlenir.
 
 ## Bilinen sınırlar
 
 - **Çizimler ve sesler özgündür.** Apple'ın ikon, ses, duvar kağıdı ve yazı tipi dosyaları lisansları gereği dağıtılamaz. Benzerleri sıfırdan çizildi; yazı tipi olarak açık lisanslı Inter kullanılır.
-- **Trafik ışıkları pencerenin içine gömülmez**, üst kenarına oturan bir kapsüldür. Üstte yer yoksa ve başlık çubuğu doluysa (büyütülmüş tarayıcı gibi) gizlenir. Uygulamanın kendi düğmeleri sağda kalır.
+- **Mac pencere düğmeleri bir örtüdür.** Uygulamanın penceresi değiştirilmez; düğmelerin üstüne başlığın rengiyle boyanmış küçük bir katman konur. Sıradan başlık çubuğunda düğmeler solda, başlık ortadadır. Chrome, Gezgin, VS Code gibi solunda sekme ya da menü olan uygulamalarda düğmeler sağda, Windows düğmelerinin yerindedir.
+- **Düğmelerini gizli çizen uygulamalar** (kendi düğmelerini Windows'a bildirmeyenler) kendi düğmeleriyle kalır.
+- **Yönetici olarak çalışan pencereler** (Görev Yöneticisi gibi) kendi düğmelerini korur, öndeyken Win/Alt+Tab da Windows'unkini açar. Windows güvenlik kuralı sıradan uygulamaların bunlara komut göndermesini engeller.
+- **Pencere animasyonları**, Windows'ta "Animasyon efektleri" kapalıysa oynatılmaz.
 - **Cam efekti anlık görüntüdür.** Boşta GPU harcamamak için sürekli yeniden hesaplanmaz.
 - **Dosya/Düzenle/Görünüm menüleri** uygulamanın kendi menüsünü okumaz. Ctrl+C, Ctrl+S gibi yaygın kısayolları gönderir.
 - **Sistem tepsisi simgeleri** Mac Mode açıkken görünmez.
+- **Hareketli duvar kağıtları** (Wallpaper Engine, Lively gibi) Mac duvar kağıdı açıkken gizlenir, çıkışta geri gelir. Kendi hareketli duvar kağıdınızı tutmak için Ayarlar → Duvar Kağıdı → **Mac Mode duvar kağıdını kullan** seçeneğini kapatın.
 - **Windows Spotlight ve slayt gösterisi** duvar kağıtları geri yüklenir, ama o an gösterilen resim farklı olabilir.
-- **Yönetici olarak çalışan pencereler** Mac Mode tarafından kapatılamaz ya da küçültülemez (Windows güvenlik kuralı).
 - Alt+Space başka bir uygulamadaysa (ör. PowerToys Run) Spotlight **Ctrl+Alt+Space** ile açılır.
 - .NET 10 (LTS) kullanılır; Microsoft desteği Kasım 2028'e kadar sürer.
 
@@ -96,6 +106,6 @@ tests/                Birim testleri: dotnet test tests/MacMode.Tests
 tools/verify.ps1      Gerçek Windows masaüstünde uçtan uca doğrulama
 ```
 
-Her gönderimde GitHub Actions uygulamayı derler, gerçek bir Windows masaüstünde açar, kapatır, zorla sonlandırır ve özgün durumun geri geldiğini karşılaştırır.
+Her gönderimde GitHub Actions uygulamayı derler, gerçek Windows Server 2025 ve Windows 11 masaüstlerinde açar, kapatır, zorla sonlandırır ve özgün durumun geri geldiğini karşılaştırır.
 
 Lisanslar: Inter (SIL OFL 1.1, `src/MacMode/Assets/Fonts/OFL.txt`), Apple logosu yolu Simple Icons (CC0). Apple, macOS ve Finder, Apple Inc. ticari markalarıdır; bu proje Apple ile bağlantılı değildir.

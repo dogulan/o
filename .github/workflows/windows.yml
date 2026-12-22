@@ -34,6 +34,7 @@ jobs:
   # Aynı exe, sunucu değil gerçek Windows 11 masaüstünde (ARM üzerinde x64 öykünmesiyle)
   windows-11:
     needs: windows
+    if: ${{ !cancelled() }}
     runs-on: windows-11-arm
     timeout-minutes: 20
     steps:

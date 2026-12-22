@@ -525,6 +525,7 @@ internal sealed class Engine
     {
         if (device == _fullscreen) return;
         _fullscreen = device;
+        Tracker.ActiveOnly = device != null;
         Log.Info(device == null ? "Tam ekran bitti" : "Tam ekran uygulama: katman gizlendi");
         Popover.CloseCurrent();
         _launchpad?.Dismiss();

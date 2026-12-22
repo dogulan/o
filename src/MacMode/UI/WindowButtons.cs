@@ -23,6 +23,8 @@ internal sealed class WindowButtons : IDisposable
 {
     private const string Class = "MacModeButtons";
     private const long WS_MINIMIZEBOX = 0x20000, WS_MAXIMIZEBOX = 0x10000, WS_SYSMENU = 0x80000, WS_THICKFRAME = 0x40000;
+    /// <summary>Renk ne zaman yeniden okunur: odak geçişinin sonunda ve yavaş açılan uygulama içeriğini çizince.</summary>
+    private static readonly int[] SettleMs = [110, 110, 110, 700, 1500];
     private const double CaptionHeight = 31, Spacing = 20, Radius = 6;
     private static readonly Geometry[] Glyphs = [.. Ui.Lights.Select(l => Theme.Frozen(l.Glyph))];
 
@@ -66,7 +68,7 @@ internal sealed class WindowButtons : IDisposable
         Native.RegisterClass(ref wc);
         // Başlık rengi odak değişince kısa bir geçişle değişir; geçiş bitince yeniden okunur.
         _settle = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(110) };
-        _settle.Tick += (_, _) => { if (++_settleSteps >= 3) _settle.Stop(); Log.Try("Düğme rengi", Settle); };
+        _settle.Tick += (_, _) => { if (++_settleSteps >= SettleMs.Length) _settle.Stop(); else _settle.Interval = TimeSpan.FromMilliseconds(SettleMs[_settleSteps]); Log.Try("Düğme rengi", Settle); };
         _hold = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
         _hold.Tick += (_, _) => { _hold.Stop(); if (_holding is { Hover: 2, Pressed: -1 } o) ShowTiling(o); };
     }
@@ -84,7 +86,10 @@ internal sealed class WindowButtons : IDisposable
         Native.EnumWindows((h, _) => { if (Eligible(h)) seen.Add(h); return true; }, IntPtr.Zero);
         foreach (var o in _byTarget.Values.Where(o => !seen.Contains(o.Target)).ToList()) Remove(o);
         foreach (var h in _unknown.Keys.Where(h => !Native.IsWindow(h)).ToList()) _unknown.Remove(h);
-        foreach (var h in seen) Update(h);
+        var fresh = false;
+        foreach (var h in seen) { var known = _byTarget.ContainsKey(h); Update(h); fresh |= !known; }
+        foreach (var o in _byTarget.Values) if (o.Shown && Sample(o)) Paint(o);
+        if (fresh) Settle(steps: SettleMs.Length);
     }
 
     /// <summary>Tek pencere taşındı, boyutlandı ya da adı değişti.</summary>
@@ -102,17 +107,24 @@ internal sealed class WindowButtons : IDisposable
         _active = h;
         foreach (var x in new[] { old, h })
             if (_byTarget.TryGetValue(x, out var o)) { o.Dirty = true; if (Eligible(x)) Update(x); }
-        Settle(steps: 3);
+        Settle(steps: SettleMs.Length);
     }
 
     public void Conceal(IntPtr target) { if (_byTarget.TryGetValue(target, out var o)) Conceal(o); }
 
-    private void Settle(int steps) { _settleSteps = Math.Min(_settle.IsEnabled ? _settleSteps : 3, 3 - steps); _settle.Stop(); _settle.Start(); }
+    /// <param name="steps">Kalan okuma sayısı; süren bir dizi kısaltılmaz</param>
+    private void Settle(int steps)
+    {
+        _settleSteps = Math.Min(_settle.IsEnabled ? _settleSteps : SettleMs.Length, steps >= SettleMs.Length ? 0 : SettleMs.Length - steps);
+        _settle.Interval = TimeSpan.FromMilliseconds(steps == 1 ? 110 : SettleMs[_settleSteps]);
+        _settle.Stop();
+        _settle.Start();
+    }
 
     private void Settle()
     {
         foreach (var h in _unknown.Where(u => u.Value < 4).Select(u => u.Key).ToList()) if (Eligible(h)) Update(h);
-        if (_byTarget.TryGetValue(_active, out var o) && o.Shown && Sample(o)) Paint(o);
+        foreach (var o in _byTarget.Values) if (o.Shown && Sample(o)) Paint(o);
     }
 
     private bool Eligible(IntPtr h)
@@ -152,8 +164,10 @@ internal sealed class WindowButtons : IDisposable
             var tries = _unknown.GetValueOrDefault(h);
             if (o == null && tries >= 4) return;
             var standard = CaptionBottom(h, frame) is var c && c >= 20 * m.Scale;
-            var buttons = CaptionScan.Find((x, y) => Hit(h, frame.Left + x, frame.Top + y), frame.Width, m.Scale);
+            var buttons = CaptionScan.Find((x, y) => Hit(h, frame.Left + x, frame.Top + y), frame.Width, m.Scale) ?? CaptionScan.Find(ChildHit(h, frame, m.Scale), frame.Width, m.Scale);
             if (standard) buttons = new(buttons?.FromRight ?? (int)(((style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) != 0 ? 3 : 1) * 47 * m.Scale), (int)Math.Min(c, CaptionHeight * m.Scale));
+            // Windows'un kendi başlık bileşeni: düğmeler hep 46 × 32'dir, sorulara yanıt vermese de yeri bellidir
+            if (buttons == null && Native.ClassName(h) is ("CabinetWClass" or "ApplicationFrameWindow" or "WinUIDesktopWin32WindowClass")) buttons = new((int)(3 * 46 * m.Scale) + 1, (int)(32 * m.Scale));
             if (buttons is not { } b)
             {
                 _unknown[h] = tries + 1;
@@ -245,6 +259,26 @@ internal sealed class WindowButtons : IDisposable
             h = child;
         }
         return 0;
+    }
+
+    /// <summary>Üstteki alt pencere "bana sorma" (HTTRANSPARENT) derse altındakilere de sorar: başlığın sağ ucundaki tüm alt pencereler.</summary>
+    private static Func<int, int, int> ChildHit(IntPtr top, RECT frame, double scale)
+    {
+        var list = new List<(IntPtr H, RECT R)>();
+        Native.EnumChildWindows(top, (h, _) =>
+        {
+            if (Native.IsWindowVisible(h) && Native.GetWindowRect(h, out var r) && r.Right > frame.Right - 150 * scale && r.Top < frame.Top + 20 * scale && r.Bottom > frame.Top) list.Add((h, r));
+            return list.Count < 24;
+        }, IntPtr.Zero);
+        return (x, y) =>
+        {
+            x += frame.Left;
+            y += frame.Top;
+            var pos = (IntPtr)((y << 16) | (x & 0xFFFF));
+            foreach (var (h, r) in list)
+                if (x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom && Native.SendMessageTimeout(h, Native.WM_NCHITTEST, IntPtr.Zero, pos, 2, 40, out var hit) != IntPtr.Zero && (int)hit is (8 or 9 or 20 or 21)) return (int)hit;
+            return 0;
+        };
     }
 
     // ---- Çizim ----
