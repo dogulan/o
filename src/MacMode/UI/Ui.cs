@@ -217,7 +217,7 @@ internal static class Ui
                 Width = 12, Height = 12, Background = Brushes.Transparent,
                 Children =
                 {
-                    new Border { CornerRadius = new CornerRadius(6), Background = act == null ? Theme.B(0xFFC8C8CB) : Theme.B(fill), BorderBrush = act == null ? Theme.B(0x22000000) : Theme.B(edge), BorderThickness = new Thickness(.6) },
+                    new Border { CornerRadius = new CornerRadius(6), Background = act == null ? Theme.B(Theme.Dark ? 0xFF56565B : 0xFFC8C8CB) : Theme.B(fill), BorderBrush = act == null ? Theme.B(0x22000000) : Theme.B(edge), BorderThickness = new Thickness(.6) },
                     sym,
                 },
             };
@@ -237,6 +237,24 @@ internal static class Ui
         panel.MouseLeave += (_, _) => symbols.ForEach(s => s.Opacity = 0);
         return panel;
     }
+
+    /// <summary>İnce, oksuz macOS kaydırma çubuğu.</summary>
+    public static ScrollViewer Scroller(UIElement? content = null)
+    {
+        var v = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        v.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), ScrollStyle ??= (Style)System.Windows.Markup.XamlReader.Parse("""
+            <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ScrollBar">
+              <Setter Property="MinWidth" Value="0"/><Setter Property="Width" Value="10"/>
+              <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+                <Grid Background="Transparent"><Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb MinHeight="30"><Thumb.Template><ControlTemplate TargetType="Thumb">
+                  <Grid Background="Transparent"><Border CornerRadius="3" Margin="1,2,3,2" Background="#80808080"/></Grid>
+                </ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></Grid>
+              </ControlTemplate></Setter.Value></Setter>
+            </Style>
+            """));
+        return v;
+    }
+    private static Style? ScrollStyle;
 
     /// <summary>macOS anahtarı.</summary>
     public static Border Toggle(bool on, Action<bool> changed)
@@ -310,5 +328,6 @@ internal sealed class MacSlider : Grid
         var x = Math.Max(0, ActualWidth - _min) * _value;
         _knob.Margin = new Thickness(x, 0, 0, 0);
         _fill.Width = x + _min;
+        _fill.Opacity = _value < .01 ? 0 : 1; // sıfırda düğmenin çevresinde halka kalmasın
     }
 }

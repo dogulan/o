@@ -56,7 +56,7 @@ internal sealed class SiriView : DockPanel
         row.Children.Add(capsule);
         SetDock(row, Dock.Bottom);
         Children.Add(row);
-        _scroll = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false };
+        _scroll = Ui.Scroller(_list);
         Children.Add(_scroll);
 
         _box.TextChanged += (_, _) =>
@@ -273,7 +273,8 @@ internal sealed class SiriWindow : MacWindow
         fresh.HorizontalAlignment = HorizontalAlignment.Right;
         fresh.VerticalAlignment = VerticalAlignment.Top;
         fresh.Margin = new Thickness(0, 12, 12, 0);
-        var scroll = new ScrollViewer { Content = _chats, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false, Margin = new Thickness(0, 52, 0, 0) };
+        var scroll = Ui.Scroller(_chats);
+        scroll.Margin = new Thickness(0, 52, 0, 0);
         var side = Sidebar(m, Side, new Grid { Children = { scroll, fresh } });
         DockPanel.SetDock(_title, Dock.Top);
         var main = new DockPanel { Margin = new Thickness(Side, 0, 0, 0), Children = { _title, _view } };

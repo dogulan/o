@@ -52,7 +52,7 @@ internal sealed class LaunchpadWindow : FadeWindow
         glass.Margin = new Thickness(9, 0, 0, 0);
         var box = new Border
         {
-            Width = 260, Height = 30, CornerRadius = new CornerRadius(7), Background = Theme.B(0x2EFFFFFF), BorderBrush = Theme.B(0x40FFFFFF), BorderThickness = new Thickness(.8),
+            Width = 270, Height = 32, CornerRadius = new CornerRadius(16), Background = Theme.B(0x2EFFFFFF), BorderBrush = Theme.B(0x40FFFFFF), BorderThickness = new Thickness(.8),
             VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 44, 0, 0),
             Child = new Grid { Children = { glass, _hint, _search } },
         };

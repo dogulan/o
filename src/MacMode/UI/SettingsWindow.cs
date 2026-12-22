@@ -16,7 +16,7 @@ internal sealed class SettingsWindow : MacWindow
     private const double Wide = 760, Tall = 560, Side = 206;
     private readonly Engine _engine;
     private readonly MonitorInfo _monitor;
-    private readonly ScrollViewer _page = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+    private readonly ScrollViewer _page = Ui.Scroller();
     private readonly TextBlock _title;
     private readonly List<(Border Row, TextBlock Text, string Name, Func<UIElement> Build)> _tabs = [];
     private readonly DispatcherTimer _apply = new() { Interval = TimeSpan.FromMilliseconds(300) };

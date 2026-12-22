@@ -61,6 +61,7 @@ internal sealed class Siri(Engine engine) : IDisposable
         }
         catch (Exception e) { Log.Error("Siri", e); reply = new("Bunu yaparken bir sorun çıktı. Yeniden dener misiniz?"); }
         Busy = false;
+        if (!History.Chats.Contains(chat)) { Changed?.Invoke(); return; } // yanıt beklerken silindi
         History.Add(chat, false, reply.Text, DateTime.Now);
         if (chat == Current) Last = reply;
         Save();
@@ -78,7 +79,7 @@ internal sealed class Siri(Engine engine) : IDisposable
         {
             case SiriAction.Hello: return Say(now.Hour < 5 ? "Merhaba. Geç saatte buradasınız, nasıl yardımcı olabilirim?" : now.Hour < 12 ? "Günaydın! Size nasıl yardımcı olabilirim?" : now.Hour < 18 ? "Merhaba! Size nasıl yardımcı olabilirim?" : "İyi akşamlar! Size nasıl yardımcı olabilirim?");
             case SiriAction.Thanks: return Say("Rica ederim!");
-            case SiriAction.WhoAreYou: return Say("Mac Mode'un Siri'siyim. Apple'ın yapay zekâsı yalnızca Apple aygıtlarında çalıştığı için ben onun yerine bu bilgisayardaki işleri yaparım: uygulama açarım, sesi ayarlarım, zamanlayıcı kurarım, takvime etkinlik eklerim. Söyledikleriniz bu bilgisayardan çıkmaz.");
+            case SiriAction.WhoAreYou: return Say("Mac Mode'un Siri'siyim. Apple'ın yapay zekâsı yalnızca Apple aygıtlarında çalıştığı için ben onun yerine bu bilgisayardaki işleri yaparım: uygulama açarım, sesi ayarlarım, zamanlayıcı kurarım, takvime etkinlik eklerim. Siz web'de aratmadıkça ya da Copilot'a sormadıkça yazdıklarınız bu bilgisayardan çıkmaz.");
             case SiriAction.Help: return Say("Şunları deneyebilirsiniz:\n\n•  Spotify'ı aç\n•  Sesi %40 yap\n•  10 dakikalık zamanlayıcı kur\n•  20 dakika sonra fırını hatırlat\n•  Yarın 15:30'da toplantı ekle\n•  250'nin yüzde 18'i kaç\n•  Koyu moda geç\n•  Sonraki şarkı\n•  Ekrandaki metni kopyala\n•  Günaydın İngilizceye çevir\n•  Hava nasıl");
 
             case SiriAction.OpenApp: return OpenApp(i.Text);
@@ -143,7 +144,7 @@ internal sealed class Siri(Engine engine) : IDisposable
 
             case SiriAction.Weather: Web(i.Text); return Say("Hava durumunu tarayıcınızda açtım.");
             case SiriAction.Translate: Power.Open($"https://translate.google.com/?sl=auto&tl={i.Language}&text={Uri.EscapeDataString(i.Text)}&op=translate"); return Say($"“{i.Text}” çevirisini tarayıcınızda açtım.");
-            case SiriAction.WebSearch: Web(i.Text.Length > 0 ? i.Text : text); return Say($"“{i.Text}” için web sonuçlarını açtım.");
+            case SiriAction.WebSearch: Web(i.Text.Length > 0 ? i.Text : text); return Say($"“{(i.Text.Length > 0 ? i.Text : text)}” için web sonuçlarını açtım.");
             default:
                 return new("Bunu bu bilgisayarda yanıtlayamıyorum. İsterseniz sorunuzu Copilot'a iletebilir ya da web'de arayabilirim.", ("Copilot'a Sor", () => Copilot(text)), ("Web'de Ara", () => Web(text)));
         }
@@ -154,7 +155,7 @@ internal sealed class Siri(Engine engine) : IDisposable
     public static void Copilot(string text) => Power.Open("https://copilot.microsoft.com/?q=" + Uri.EscapeDataString(text));
 
     /// <summary>Yanıt okunabilsin diye ekranı kaplayan işler biraz bekler.</summary>
-    private static async void Later(Action a) { await Task.Delay(750); a(); }
+    private static async void Later(Action a) { await Task.Delay(750); Log.Try("Siri işi", a); }
 
     private SiriReply OpenApp(string spoken)
     {
