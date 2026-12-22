@@ -48,7 +48,7 @@ public static class V {
 [void][V]::SetProcessDpiAwarenessContext([IntPtr]-4)
 $Session = "$env:LOCALAPPDATA\MacMode\session.json"; $LogFile = "$env:LOCALAPPDATA\MacMode\log.txt"
 $script:Failed = 0
-$SW = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width; $SH = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
+$ScreenW = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width; $ScreenH = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
 
 # Ok imlecinin görüntü özeti: imleç gerçekten değişti mi, gerçekten geri geldi mi?
 function Cursor-Hash {
@@ -90,9 +90,9 @@ function Shot([string]$Name) {
 }
 # Ekranın görev çubuğu üstünde kalan bölümü (saat değiştiği için çubuk karşılaştırılmaz)
 function Pixels {
-  $h = $SH - 60; $bmp = [System.Drawing.Bitmap]::new($SW, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppRgb)
+  $h = $ScreenH - 60; $bmp = [System.Drawing.Bitmap]::new($ScreenW, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppRgb)
   $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $g.Dispose()
-  $d = $bmp.LockBits([System.Drawing.Rectangle]::new(0, 0, $SW, $h), "ReadOnly", $bmp.PixelFormat)
+  $d = $bmp.LockBits([System.Drawing.Rectangle]::new(0, 0, $ScreenW, $h), "ReadOnly", $bmp.PixelFormat)
   $a = [byte[]]::new($d.Stride * $h); [System.Runtime.InteropServices.Marshal]::Copy($d.Scan0, $a, 0, $a.Length); $bmp.UnlockBits($d); $bmp.Dispose()
   , $a
 }
@@ -112,7 +112,7 @@ function Find-Ui([string]$Name) {
   throw "Arayüzde bulunamadı: $Name"
 }
 # Fareyi boş alana çekip Dock'un küçülmesini bekler; büyümüş Dock'ta ikon yerleri fareyle birlikte kayar
-function Find-Dock([string]$Name) { [V]::Move([int]($SW/2), 300); Start-Sleep -Milliseconds 700; Find-Ui $Name }
+function Find-Dock([string]$Name) { [V]::Move([int]($ScreenW/2), 300); Start-Sleep -Milliseconds 700; Find-Ui $Name }
 function Click-Ui([string]$Name) { $p = Find-Ui $Name; [V]::Click($p[0], $p[1]) }
 # Menü çubuğunda (ekranın en üstü) bu adda bir öğe var mı?
 function Bar-Has([string]$Name) {
@@ -219,7 +219,7 @@ try {
   [void](Start-Mac @("--start", "--no-boot")); Start-Sleep 3; $on = State; Shot "4-ana-ekran-kipi"
   Check "Görev çubuğu gizli" (-not $on.TaskbarVisible)
   Check "Menü çubuğunda etkin uygulama yazıyor (animasyonsuz)" (Bar-Has "Notlar menüsü")
-  Check "Çalışma alanı ayarlandı" ($on.WorkArea -like "{X=0,Y=28,*Height=$($SH - 28 - 76)}") $on.WorkArea
+  Check "Çalışma alanı ayarlandı" ($on.WorkArea -like "{X=0,Y=28,*Height=$($ScreenH - 28 - 76)}") $on.WorkArea
   Start-Process $Exe; $t = Wait-Gone # ikinci çift tık = Windows'a dön
   Check "İkinci çift tık kapattı" ($t -lt 3000) "$t ms"; Compare-Restored "Ana ekran"; Set-Content $file $keep
 }
