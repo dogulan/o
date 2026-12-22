@@ -159,6 +159,18 @@ public class CursorFileTests
 public class PersistenceTests
 {
     [Fact]
+    public void OldSettingsFileGetsNewFeatures()
+    {
+        // 1.0'dan kalan dosyada bu alanlar yoktur: yeni özellikler açık gelmeli, eskiler korunmalı
+        var r = Settings.FromJson("""{"DockIconSize": 60}""");
+        Assert.Equal(60, r.DockIconSize);
+        Assert.Equal((MinimizeEffect.Genie, StartKey.Launchpad), (r.MinimizeEffect, r.StartKey));
+        Assert.True(r.AppSwitcher && r.MissionControl && r.VolumeHud);
+        var s = Settings.FromJson(new Settings { MinimizeEffect = MinimizeEffect.Windows, StartKey = StartKey.Spotlight, AppSwitcher = false }.ToJson());
+        Assert.Equal((MinimizeEffect.Windows, StartKey.Spotlight, false), (s.MinimizeEffect, s.StartKey, s.AppSwitcher));
+    }
+
+    [Fact]
     public void SettingsRoundTripAndClamp()
     {
         var s = new Settings { DockIconSize = 64, Monitors = MonitorMode.Primary, DockPinned = ["finder", "Kişiler"] };

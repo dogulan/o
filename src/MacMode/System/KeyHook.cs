@@ -96,7 +96,7 @@ internal sealed class KeyHook : IDisposable
         {
             if (!up)
             {
-                if (!_winDown) _winAlone = !alt && !Down(0x11) && !Down(0x10);
+                if (!_winDown || !Down((int)vk)) _winAlone = !alt && !Down(0x11) && !Down(0x10);
                 _winDown = true;
                 return false;
             }
@@ -108,6 +108,9 @@ internal sealed class KeyHook : IDisposable
             return true;
         }
         if (!up) _winAlone = false;
+        // Kilit ekranı (Win+L) ya da yönetici penceresi, tuşun bırakıldığını bizden gizler: gerçek duruma bak
+        if (_winDown && !Down((int)LWin) && !Down((int)RWin)) _winDown = false;
+        if (_switching && !alt && !Down(0x12) && vk is not (0x12 or 0xA4 or 0xA5)) { _switching = false; Post(() => OnSwitchEnd?.Invoke(false)); }
 
         if (_switching)
         {
