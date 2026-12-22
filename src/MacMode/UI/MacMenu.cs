@@ -19,7 +19,7 @@ internal sealed class MacMenu : Popover
     /// <summary>Sol/sağ ok: menü çubuğunda komşu menüye geç.</summary>
     public Action<int>? Navigate { get; init; }
 
-    private MacMenu() : base(8) { }
+    private MacMenu() : base(13) { }
 
     public static void Show(MonitorInfo m, object owner, IEnumerable<MenuEntry> entries, int x, int y, bool alignRight = false, bool above = false, bool center = false, Action<int>? navigate = null)
     {
@@ -59,7 +59,7 @@ internal sealed class MacMenu : Popover
                 texts.Add(s);
             }
             dock.Children.Add(title);
-            var row = new HitBorder { Height = e.Header ? 20 : 23, CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 0, 10, 0), Child = dock, Background = Brushes.Transparent };
+            var row = new HitBorder { Height = e.Header ? 21 : 25, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 0, 10, 0), Child = dock, Background = Brushes.Transparent };
             System.Windows.Automation.AutomationProperties.SetName(row, e.Title);
             var index = _rows.Count;
             row.MouseEnter += (_, _) => Select(index);

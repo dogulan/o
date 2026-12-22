@@ -1,4 +1,5 @@
 using MacMode.Core;
+using MacMode.UI;
 
 namespace MacMode.Sys;
 
@@ -66,8 +67,11 @@ internal sealed class DockModel
         "launchpad" => new(id, DockKind.Launchpad, "Launchpad", null),
         "browser" => new(id, DockKind.Browser, _browser == null ? "Tarayıcı" : WindowTracker.FriendlyName(_browser), _browser == null ? null : _index.ForWindow(null, _browser) ?? AppIndex.FromFile(_browser)),
         "settings" => new(id, DockKind.Settings, "Sistem Ayarları", null),
-        _ => _index.ById(id) is { } e ? new(id, DockKind.App, e.Name, e) : null,
+        _ => _index.ById(id) is { } e ? new(id, DockKind.App, NameOf(e), e) : null,
     };
+
+    /// <summary>Menü çubuğundakiyle aynı ad görünsün ("Notepad" değil "Notlar").</summary>
+    private static string NameOf(AppEntry e) => IconService.ArtFor(e.Aumid, e.Exe) == "notes" && !e.Folded.Contains("sticky") ? "Notlar" : e.Name;
 
     public void Update()
     {
@@ -81,7 +85,7 @@ internal sealed class DockModel
             {
                 var entry = _index.ForWindow(w.Aumid, w.Path) ?? (w.Path.Length > 0 ? AppIndex.FromFile(w.Path, WindowTracker.FriendlyName(w.Path)) : null);
                 if (entry == null) continue;
-                if (!extra.TryGetValue(entry.Id, out item)) extra[entry.Id] = item = new(entry.Id, DockKind.App, entry.Name, entry);
+                if (!extra.TryGetValue(entry.Id, out item)) extra[entry.Id] = item = new(entry.Id, DockKind.App, NameOf(entry), entry);
             }
             item.Windows.Add(w);
         }

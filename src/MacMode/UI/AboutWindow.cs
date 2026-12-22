@@ -29,7 +29,7 @@ internal sealed class AboutWindow : MacWindow
 
     private StackPanel Body(SystemInfo i)
     {
-        var body = new StackPanel { Margin = new Thickness(20, 44, 20, 20) };
+        var body = new StackPanel { Margin = new Thickness(20, 48, 20, 22) };
         body.Children.Add(i.Laptop ? Laptop() : Desktop());
         var name = new TextBlock { Text = i.Model, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Theme.Text, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 18, 0, 0) };
         body.Children.Add(name);
@@ -38,7 +38,8 @@ internal sealed class AboutWindow : MacWindow
         Row("Grafik", i.Gpu);
         Row("Bellek", i.Memory);
         Row("Seri numarası", i.Serial);
-        Row("macOS", "Mac Mode " + (typeof(AboutWindow).Assembly.GetName().Version?.ToString(2) ?? "1.0"));
+        Row("Görünüm", "macOS 27 Golden Gate");
+        Row("Mac Mode", typeof(AboutWindow).Assembly.GetName().Version?.ToString(2) ?? "2.0");
         Row("Sistem", i.Windows);
         var more = Ui.Button("Daha Fazla Bilgi…", () => Power.Open("ms-settings:about"));
         more.HorizontalAlignment = HorizontalAlignment.Center;

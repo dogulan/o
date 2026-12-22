@@ -61,17 +61,17 @@ internal sealed class DockWindow : ShellWindow
     public DockWindow(MonitorInfo m, Engine engine, DockModel model) : base(activatable: false, perPixelAlpha: true)
     {
         (_monitor, _engine, _model) = (m, engine, model);
-        var r = new CornerRadius(19);
+        var r = new CornerRadius(22);
         _panelGlass.CornerRadius = r;
         _panel.Children.Add(new Border { CornerRadius = r, Background = Theme.B(0x01000000), Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 3, Direction = 270, Opacity = .3 } });
         _panel.Children.Add(_panelGlass);
-        _panel.Children.Add(new Border { CornerRadius = r, Background = Theme.Dark ? Theme.B(0x66202024) : Theme.B(0x59FFFFFF), BorderBrush = Theme.B(0x2E000000), BorderThickness = new Thickness(.6) });
-        _panel.Children.Add(new Border { CornerRadius = new CornerRadius(18.2), Margin = new Thickness(.8), BorderBrush = Theme.B(Theme.Dark ? 0x3DFFFFFF : 0x80FFFFFF), BorderThickness = new Thickness(.8) });
+        _panel.Children.Add(new Border { CornerRadius = r, Background = Theme.DockTint, BorderBrush = Theme.B(0x24000000), BorderThickness = new Thickness(.6) });
+        _panel.Children.Add(new Border { CornerRadius = new CornerRadius(21.4), Margin = new Thickness(.6), BorderBrush = Theme.Specular, BorderThickness = new Thickness(1.1) });
 
         _labelText = Ui.Text("", 13, Theme.Text, FontWeights.Medium);
         _label = new Border
         {
-            Child = _labelText, Padding = new Thickness(12, 5, 12, 6), CornerRadius = new CornerRadius(7), Background = Theme.PanelSolid, BorderBrush = Theme.Hairline, BorderThickness = new Thickness(.8),
+            Child = _labelText, Padding = new Thickness(12, 5, 12, 6), CornerRadius = new CornerRadius(14), Background = Theme.PanelSolid, BorderBrush = Theme.Hairline, BorderThickness = new Thickness(.8),
             Effect = new DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Direction = 270, Opacity = .3 }, Visibility = Visibility.Collapsed, IsHitTestVisible = false,
         };
         _canvas.RenderTransform = _slide;

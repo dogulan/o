@@ -41,6 +41,11 @@ internal sealed class Engine
     private VolumeHud? _hud;
     private SpotlightWindow? _spotlight;
     private SettingsWindow? _settingsWindow;
+    private Siri? _siri;
+    private SiriPanel? _siriPanel;
+    private SiriWindow? _siriWindow;
+    private VisionWindow? _vision;
+    private Action? _spotlightReturn;
     private string? _spotlightHotkey;
 
     public Engine(Settings settings)
@@ -181,7 +186,7 @@ internal sealed class Engine
 
     /// <summary>Gömülü ad → çıkarılmış dosya; tam yol → kendisi.</summary>
     public static string? WallpaperPath(string name) =>
-        Path.IsPathRooted(name) ? File.Exists(name) ? name : AppPaths.Extract("wallpapers/Alacakaranlik.jpg") : AppPaths.Extract($"wallpapers/{name}.jpg");
+        Path.IsPathRooted(name) ? File.Exists(name) ? name : AppPaths.Extract("wallpapers/AltinKapi.jpg") : AppPaths.Extract($"wallpapers/{name}.jpg");
 
     private void ApplyLook()
     {
@@ -208,7 +213,14 @@ internal sealed class Engine
             LoadGlass();
         }
         ApplyKeys();
-        if (look || shell) { Theme.Refresh(Settings.Appearance); Rebuild(); }
+        if (look || shell)
+        {
+            var dark = Theme.Dark;
+            Theme.Refresh(Settings.Appearance);
+            Rebuild();
+            // Pencere renkleri kurulurken okunur
+            if (_siriWindow != null && dark != Theme.Dark) { _siriWindow.CloseNow(); OpenSiriApp(CursorScreen); }
+        }
         OnActiveMoved();
     }
 
@@ -270,6 +282,7 @@ internal sealed class Engine
         _reserved.Clear();
         _launchpad?.Close();
         _spotlight?.Close();
+        _vision?.Close();
         _mission?.Close();
         _switcher?.Close();
         _hud?.Close();
@@ -300,7 +313,7 @@ internal sealed class Engine
 
     private void Debounce()
     {
-        _displayDebounce ??= Timer(600, () => { _displayDebounce!.Stop(); _guard?.Attach(); Rebuild(); });
+        _displayDebounce ??= Timer(600, () => { _displayDebounce!.Stop(); _guard?.Attach(); _siriPanel?.Close(); Rebuild(); });
         _displayDebounce.Stop();
         _displayDebounce.Start();
     }
@@ -530,6 +543,7 @@ internal sealed class Engine
         Log.Info(device == null ? "Tam ekran bitti" : "Tam ekran uygulama: katman gizlendi");
         Popover.CloseCurrent();
         _launchpad?.Dismiss();
+        if (device != null) _siriPanel?.Dismiss();
         foreach (var b in _bars) if (b.Device == device) b.Hide();
         foreach (var d in _docks) if (d.Device == device) d.Hide();
         if (device != null)
@@ -550,7 +564,7 @@ internal sealed class Engine
     }
 
     /// <summary>Store uygulamalarında exe adı anlamsızdır; dizindeki adı kullanılır.</summary>
-    private string AppName(AppWindow w) =>
+    public string AppName(AppWindow w) =>
         w.Aumid?.Contains('!') == true && Apps.ForWindow(w.Aumid, "") is { } e && IconService.ArtFor(w.Path) == null ? e.Name : WindowTracker.FriendlyName(w.Path);
 
     public void ToggleLaunchpad(MonitorInfo m)
@@ -583,10 +597,13 @@ internal sealed class Engine
 
     public void SaveSettings() => Log.Try("Ayarları kaydet", () => Settings.Save(AppPaths.Settings));
 
-    public void OpenSettings()
+    public void OpenSettings() => OpenSettings(null);
+
+    public void OpenSettings(string? page)
     {
-        if (_settingsWindow != null) { _settingsWindow.Present(); return; }
+        if (_settingsWindow != null) { if (page != null) _settingsWindow.Show(page); _settingsWindow.Present(); return; }
         _settingsWindow = new SettingsWindow(Screens.FirstOrDefault(m => m.Handle == Monitors.FromCursor().Handle) ?? Monitors.Primary(), this);
+        if (page != null) _settingsWindow.Show(page);
         _settingsWindow.Closed += (_, _) => { _settingsWindow = null; TrimSoon(); };
         _settingsWindow.Present();
     }
@@ -596,9 +613,63 @@ internal sealed class Engine
         if (_spotlight != null) { _spotlight.Dismiss(); return; }
         Popover.CloseCurrent();
         _launchpad?.Dismiss();
-        _spotlight = new SpotlightWindow(m, this) { Cancelled = ReturnFocus() };
+        _spotlightReturn = ReturnFocus();
+        _spotlight = new SpotlightWindow(m, this) { Cancelled = _spotlightReturn };
         _spotlight.Closed += (_, _) => { _spotlight = null; TrimSoon(); };
         _spotlight.Open();
+    }
+
+    // ---- Siri ve Görsel Zeka ----
+
+    private Siri Assistant => _siri ??= new Siri(this);
+
+    public void ClearSiri() => Assistant.DeleteAll();
+
+    public void ToggleSiri(MonitorInfo m) { if (_siriPanel != null) _siriPanel.Dismiss(); else OpenSiri(m); }
+
+    /// <param name="ask">Hemen sorulacak metin</param>
+    /// <param name="draft">Yazı alanına konacak, kullanıcının tamamlayacağı metin</param>
+    public void OpenSiri(MonitorInfo m, string? ask = null, string? draft = null)
+    {
+        Popover.CloseCurrent();
+        var back = _spotlight != null ? _spotlightReturn : ReturnFocus();
+        _launchpad?.Dismiss();
+        if (ask != null || draft != null) { if (!Assistant.Busy) Assistant.New(); }
+        if (_siriPanel == null)
+        {
+            _siriPanel = new SiriPanel(m, Assistant, () => OpenSiriApp(m)) { Cancelled = back };
+            _siriPanel.Closed += (_, _) => { _siriPanel = null; TrimSoon(); };
+            _siriPanel.Open();
+        }
+        else _siriPanel.Front();
+        if (draft != null) _siriPanel.Draft(draft);
+        if (ask != null) _ = Assistant.Ask(ask, m);
+    }
+
+    public void OpenSiriApp(MonitorInfo m)
+    {
+        if (_siriWindow != null) { _siriWindow.Present(); return; }
+        var w = _siriWindow = new SiriWindow(m, Assistant);
+        w.Closed += (_, _) => { if (_siriWindow == w) _siriWindow = null; TrimSoon(); };
+        w.Present();
+    }
+
+    /// <summary>Ekranı dondurur; kullanıcı bir alan seçip metnini alır, Siri'ye sorar ya da görselini arar.</summary>
+    public async void OpenVision(MonitorInfo m)
+    {
+        if (_vision != null) return;
+        Popover.CloseCurrent(animate: false);
+        _siriPanel?.Dismiss();
+        _spotlight?.Dismiss(chosen: true);
+        _launchpad?.Dismiss();
+        await Task.Delay(260); // açık paneller görüntüye girmesin
+        if (_stopping || _vision != null) return;
+        Log.Try("Görsel Zeka", () =>
+        {
+            _vision = new VisionWindow(m, this) { Cancelled = ReturnFocus() };
+            _vision.Closed += (_, _) => { _vision = null; TrimSoon(); };
+            _vision.Open();
+        });
     }
 
     public void ResetDock()
@@ -693,6 +764,10 @@ internal sealed class Engine
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         SystemEvents.TimeChanged -= OnTimeChanged;
         _settingsWindow?.CloseNow();
+        _siriWindow?.CloseNow();
+        _siriPanel?.Close();
+        _siri?.Dispose();
+        BannerWindow.Shutdown();
         _keys?.Dispose();
         MotionWindow.Shutdown();
         TearDownShell();

@@ -26,9 +26,24 @@ internal static class Theme
     };
 
     public static Brush Text => Dark ? B(0xF2FFFFFF) : B(0xE6000000);
-    public static Brush SubText => Dark ? B(0xA6FFFFFF) : B(0x99000000);
+    public static Brush SubText => Dark ? B(0xA6FFFFFF) : B(0xA6000000);
     public static Brush Disabled => Dark ? B(0x4DFFFFFF) : B(0x42000000);
-    public static Brush PanelTint => Dark ? B(0xB01E1E22) : B(0xCCF4F4F6);
+    /// <summary>Liquid Glass ayarı: 0 = ultra şeffaf, 1 = tamamen renkli.</summary>
+    private static double Tint => Engine.Current?.Settings.GlassTint ?? .5;
+    /// <summary>Cam yüzeyin renk katmanı; yoğunluğu ayar çubuğuyla değişir.</summary>
+    public static Brush PanelTint => Tinted(0x33, 0xF6);
+    public static Brush SidebarTint => Tinted(0xA6, 0xF2);
+    public static Brush DockTint => Tinted(0x12, 0xD8);
+    private static SolidColorBrush Tinted(double clear, double solid) => B((uint)Math.Round(clear + (solid - clear) * Math.Pow(Tint, 1.15)) << 24 | (Dark ? 0x1E1E22u : 0xF7F7F9u));
+    /// <summary>Camın ışık alan kenarı: sol üstte ve sağ altta parlak, arada sönük.</summary>
+    public static Brush Specular => Dark ? DarkRim : LightRim;
+    private static readonly Brush LightRim = Rim(0xF2, 0x40, 0xB8), DarkRim = Rim(0x80, 0x14, 0x4D);
+    private static LinearGradientBrush Rim(byte a, byte mid, byte b)
+    {
+        var g = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1), GradientStops = { new(Color.FromArgb(a, 255, 255, 255), 0), new(Color.FromArgb(mid, 255, 255, 255), .38), new(Color.FromArgb(mid, 255, 255, 255), .66), new(Color.FromArgb(b, 255, 255, 255), 1) } };
+        g.Freeze();
+        return g;
+    }
     public static Brush PanelSolid => Dark ? B(0xFF242428) : B(0xFFF2F2F4);
     public static Brush Card => Dark ? B(0x24FFFFFF) : B(0x8CFFFFFF);
     public static Brush CardHover => Dark ? B(0x38FFFFFF) : B(0xC8FFFFFF);

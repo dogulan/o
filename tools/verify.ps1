@@ -125,7 +125,7 @@ function Save-Shot($bmp, [string]$Name) {
 function Light($Wnd, [int]$I) {
   $o = [V]::Buttons($Wnd); if ($o -eq 0) { throw "Mac düğmesi yok: $([V]::Text($Wnd)) üstündekiler: $([V]::Order($Wnd))" }
   $b = [V]::Frame($o); $f = [V]::Frame($Wnd); $left = ($b.l - $f.l) -lt 20
-  $x = if ($left) { $b.l + 19 + 20 * $I } else { $b.r - 20 - 20 * (2 - $I) }
+  $x = if ($left) { $b.l + 20 + 22 * $I } else { $b.r - 21 - 22 * (2 - $I) }
   @($x, [int](($b.t + $b.b) / 2))
 }
 function Wait-For([scriptblock]$Test, [int]$Ms = 3000) { $sw = [Diagnostics.Stopwatch]::StartNew(); while ($sw.ElapsedMilliseconds -lt $Ms) { if (& $Test) { return $true }; Start-Sleep -Milliseconds 40 }; $false }
@@ -202,7 +202,7 @@ function Compare-Restored([string]$How) {
 
 try {
   $docs = [Environment]::GetFolderPath("MyDocuments"); New-Item -ItemType Directory -Force $docs | Out-Null
-  $doc = Join-Path $docs "Bütçe 2027.txt"; "deneme" | Set-Content $doc
+  $doc = Join-Path $docs "Bütçe 2027.txt"; "Golden Gate 27 metin denemesi" | Set-Content $doc
   Set-Service WSearch -StartupType Manual -EA 0; Start-Service WSearch -EA 0; Write-Host "Windows Search hizmeti: $((Get-Service WSearch -EA 0).Status)"
   $probe = Start-Process notepad -PassThru; Start-Sleep 3
   $probeWnd = (Get-Process notepad -EA 0 | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
@@ -246,8 +246,42 @@ try {
   [V]::Keys(0x12, 0x20); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("not"); Start-Sleep 2; Shot "tur-9-spotlight"
   [System.Windows.Forms.SendKeys]::SendWait("^a"); [System.Windows.Forms.SendKeys]::SendWait("butce"); Start-Sleep 2; Shot "tur-10-spotlight-dosya"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 200; [V]::Keys(0x1B); Start-Sleep 1
   Click-Ui "Apple menüsü"; Start-Sleep -Milliseconds 800; Click-Ui "Mac Mode Ayarları…"; Start-Sleep 2; Shot "tur-11-ayarlar"
-  Click-Ui "Duvar Kağıdı"; Start-Sleep 1; Click-Ui "Mavi Dalga"; Start-Sleep 3; Shot "tur-12-mavi-dalga"; [V]::Keys(0x1B); Start-Sleep 5
+  Click-Ui "Duvar Kağıdı"; Start-Sleep 1; Click-Ui "Mavi Dalga"; Start-Sleep 3; Shot "tur-12-mavi-dalga"; Click-Ui "Altın Kapı"; Start-Sleep 3; Shot "tur-13-altin-kapi"; [V]::Keys(0x1B); Start-Sleep 5
   Ram "tur sonrası"
+
+  Write-Host "1b2) Siri, Spotlight, Görsel Zeka ve Liquid Glass"
+  function Type-Text([string]$T) { [System.Windows.Forms.SendKeys]::SendWait($T); Start-Sleep -Milliseconds 400 }
+  function Siri-Ask([string]$T) { Type-Text $T; [V]::Keys(0x0D); Start-Sleep -Milliseconds 1500 }
+  $history = "$env:LOCALAPPDATA\MacMode\siri.json"
+  Click-Ui "Siri"; Start-Sleep 1; Check "Siri paneli açıldı" ([V]::Find("Siri", $Main.Id) -ne 0); Shot "siri-1-panel"
+  Siri-Ask "saat kac"; Siri-Ask "250'nin yuzde 18'i kac"; Siri-Ask "dunyanin en yuksek dagi hangisi"; Shot "siri-2-sohbet"
+  $h = if (Test-Path $history) { Get-Content $history -Raw } else { "" }
+  Check "Siri yanıtladı" ($h -match "Saat \d\d:\d\d" -and $h -match '"45"') $(if ($h.Length -lt 60) { $h })
+  Siri-Ask "koyu moda gec"; Start-Sleep 1; Shot "siri-3-koyu"; Click-Ui "Kontrol Merkezi"; Start-Sleep 1; Shot "siri-4-koyu-kontrol-merkezi"; [V]::Keys(0x1B); Start-Sleep 1
+  Click-Ui "Siri uygulamasında aç"; Start-Sleep 2; Shot "siri-5-uygulama"; Siri-Ask "acik moda gec"; Start-Sleep 1; Shot "siri-6-uygulama-acik"; Siri-Ask "not defterini ac"; Start-Sleep 2; Shot "siri-7-uygulama-acti"
+  $sw7 = [V]::Find("Siri", $Main.Id); if ($sw7 -ne 0) { [void][V]::Front($sw7); [V]::Keys(0x1B); Start-Sleep 1 }
+  Check "Siri penceresi kapandı" ([V]::Find("Siri", $Main.Id) -eq 0)
+  [V]::Keys(0x12, 0x20); Start-Sleep 1; Shot "spotlight-1-bos"; Type-Text "bugun gunlerden ne"; Shot "spotlight-2-siriye-sor"; [V]::Keys(0x0D); Start-Sleep 2; Shot "spotlight-3-siri-yaniti"
+  Check "Spotlight Siri'ye sordu" ((Get-Content $history -Raw) -match "Bugün \d+"); [V]::Keys(0x1B); Start-Sleep 1
+  $note = Start-Process notepad "`"$doc`"" -PassThru; Start-Sleep 2; $note.Refresh(); $nw = $note.MainWindowHandle; [void][V]::MoveWindow($nw, 120, 160, 620, 300, $true); [void][V]::Front($nw); Start-Sleep 1
+  Set-Clipboard "bos"; Click-Ui "Görünüm"; Start-Sleep -Milliseconds 600; Click-Ui "Görsel Zeka…"; Start-Sleep 2
+  $f = [V]::Frame($nw); [V]::Drag($f.l + 4, $f.t + 34, 420, 110); Start-Sleep 3; Shot "gorsel-zeka-1-secim"
+  Click-Ui "Metni Kopyala"; Start-Sleep 1; Shot "gorsel-zeka-2-bildirim"; $clip = Get-Clipboard -Raw
+  if ($clip -eq "bos") { Write-Host "  [BİLGİ] Bu Windows'ta metin tanıma dili yok ya da metin okunamadı" } else { Check "Görsel Zeka ekrandaki metni okudu" ($clip -match "Golden") $clip }
+  if ([V]::Find("Görsel Zeka", $Main.Id) -ne 0) { [V]::Keys(0x1B); Start-Sleep 1 }; Check "Görsel Zeka kapandı" ([V]::Find("Görsel Zeka", $Main.Id) -eq 0)
+  Stop-Process -Id $note.Id -Force; Start-Sleep 1
+  Click-Ui "Apple menüsü"; Start-Sleep -Milliseconds 800; Click-Ui "Mac Mode Ayarları…"; Start-Sleep 2; $st = [V]::Find("Mac Mode Ayarları", $Main.Id); $r = [V]::Frame($st)
+  $A = [System.Windows.Automation.AutomationElement]; $win = $A::FromHandle($st); $tab = $win.FindFirst("Descendants", [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, "Görünüm")).Current.BoundingRectangle
+  [V]::Click([int]($tab.X + 40), [int]($tab.Y + $tab.Height/2)); Start-Sleep 1; Shot "cam-1-ayar"
+  $g = $win.FindFirst("Descendants", [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, "Liquid Glass")); Write-Host "  Liquid Glass sürgüsü: $($g.Current.ControlType.ProgrammaticName) $($g.Current.BoundingRectangle)"
+  foreach ($step in @(@("saydam", 0.0), @("renkli", 1.0), @("orta", 0.5))) {
+    $s = Get-Content "$env:LOCALAPPDATA\MacMode\settings.json" -Raw | ConvertFrom-Json
+    $b = ($win.FindAll("Descendants", [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, "Liquid Glass")) | ForEach-Object { $_.Current.BoundingRectangle } | Where-Object { $_.Width -gt 200 -and $_.Height -lt 40 } | Select-Object -First 1)
+    if (-not $b) { Write-Host "  [BİLGİ] Sürgü erişilebilirlik ağacında yok"; break }
+    [V]::Click([int]($b.X + 12 + ($b.Width - 24) * $step[1]), [int]($b.Y + $b.Height/2)); Start-Sleep 2; Shot "cam-2-$($step[0])"
+  }
+  [V]::Keys(0x1B); Start-Sleep 1; Get-Process notepad -EA 0 | Where-Object { $_.MainWindowHandle -ne $probeWnd -and $_.MainWindowHandle -ne $edgeWnd } | Stop-Process -Force
+  [void][V]::Front($probeWnd); Start-Sleep 4; Ram "Siri ve Görsel Zeka sonrası"
 
   Write-Host "1ba) Mac pencere düğmeleri"
   $anim = [V]::Animations(1)

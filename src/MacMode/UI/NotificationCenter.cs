@@ -17,7 +17,7 @@ internal sealed class NotificationCenter : Popover
 
     protected override Motion Entrance => Motion.SlideLeft;
 
-    private NotificationCenter(Engine engine) : base(22) => _engine = engine;
+    private NotificationCenter(Engine engine) : base(28) => _engine = engine;
 
     public static async void Toggle(MonitorInfo m, Engine engine, object owner)
     {

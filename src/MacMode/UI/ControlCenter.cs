@@ -17,7 +17,7 @@ internal sealed class ControlCenter : Popover
 
     protected override Motion Entrance => Motion.Grow;
 
-    private ControlCenter(Engine engine) : base(20) => _engine = engine;
+    private ControlCenter(Engine engine) : base(30) => _engine = engine;
 
     public static async void Toggle(MonitorInfo m, Engine engine, MenuBarWindow bar, int right)
     {
@@ -32,28 +32,28 @@ internal sealed class ControlCenter : Popover
     }
 
     private static Border Card(UIElement child, double pad = 12) =>
-        new() { CornerRadius = new CornerRadius(13), Background = Theme.Card, BorderBrush = Theme.B(0x14FFFFFF), BorderThickness = new Thickness(.8), Padding = new Thickness(pad), Child = child };
+        new() { CornerRadius = new CornerRadius(22), Background = Theme.Card, BorderBrush = Theme.Specular, BorderThickness = new Thickness(.8), Padding = new Thickness(pad), Child = child };
 
     private FrameworkElement Build(StatusService.MediaInfo? media)
     {
         var s = _engine.Status;
-        var root = new StackPanel { Width = 312, Margin = new Thickness(12) };
+        var root = new StackPanel { Width = 312, Margin = new Thickness(14) };
 
-        // Üst sıra: bağlantılar + (medya, hızlı düğmeler)
-        var links = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        links.Children.Add(Radio("Wi-Fi", () => s.HasWifi ? Glyph.Wifi(17, Theme.White, 3, true) : Glyph.Make("ethernet", 16, Theme.White),
+        // Üst bölüm: solda bağlantı hapları, sağda çalan parça
+        var links = new StackPanel();
+        void Link(FrameworkElement e) { if (links.Children.Count > 0) e.Margin = new Thickness(0, Gap, 0, 0); links.Children.Add(e); }
+        Link(Radio("Wi-Fi", () => s.HasWifi ? Glyph.Wifi(17, Theme.White, 3, true) : Glyph.Make("ethernet", 16, Theme.White),
             () => s.HasWifi ? s.WifiOn : s.Wired, () => s.HasWifi ? (s.WifiConnected ? s.NetworkName : s.WifiOn ? "Bağlı değil" : "Kapalı") : s.Wired ? "Ethernet" : "Bağlantı yok",
             () => { if (s.HasWifi) _ = s.ToggleWifi(); else Leave("ms-settings:network-status"); }, () => s.HasWifi ? "Wi-Fi" : "Ağ"));
-        links.Children.Add(Radio("Bluetooth", () => Glyph.Make("bluetooth", 16, Theme.White), () => s.BluetoothOn,
+        Link(Radio("Bluetooth", () => Glyph.Make("bluetooth", 16, Theme.White), () => s.BluetoothOn,
             () => !s.HasBluetooth ? "Yok" : s.BluetoothOn ? "Açık" : "Kapalı", () => { if (s.HasBluetooth) _ = s.ToggleBluetooth(); else Leave("ms-settings:bluetooth"); }));
-        links.Children.Add(Radio("Paylaşım", () => Glyph.Make("share", 17, Theme.White), () => true, () => "Ayarlar…", () => Leave("ms-settings:crossdevice")));
+        var side = Card(Media(media), 10);
+        root.Children.Add(new UniformRow(Gap, links, side));
 
-        var side = new Grid { RowDefinitions = { new RowDefinition { Height = new GridLength(84) }, new RowDefinition { Height = new GridLength(Gap) }, new RowDefinition { Height = new GridLength(66) } } };
-        side.Children.Add(Card(Media(media), 10));
-        var quick = new UniformRow(Gap, Square("moon", "Koyu", () => Theme.Dark, ToggleDark), Square("camera", "Ekran Al", () => false, () => { CloseCurrent(); Power.Open("ms-screenclip:"); }));
-        Grid.SetRow(quick, 2);
-        side.Children.Add(quick);
-        root.Children.Add(new UniformRow(Gap, Card(links), side));
+        var quick = new UniformRow(Gap, Round("moon", "Koyu", () => Theme.Dark, ToggleDark), Round("share", "Paylaşım", () => false, () => Leave("ms-settings:crossdevice")),
+            Round("camera", "Ekran Al", () => false, () => { CloseCurrent(); Power.Open("ms-screenclip:"); }), Round("eye", "Görsel Zeka", () => false, () => _engine.OpenVision(Monitor)),
+            Round("gear", "Ayarlar", () => false, () => { CloseCurrent(); _engine.OpenSettings(); })) { Margin = new Thickness(0, Gap + 2, 0, 2) };
+        root.Children.Add(quick);
 
         root.Children.Add(Slider("Ekran", _display));
         root.Children.Add(Slider("Ses", _sound));
@@ -74,7 +74,7 @@ internal sealed class ControlCenter : Popover
 
         var back = Ui.Button("Windows Moduna Dön", () => _engine.RequestExit("Kontrol Merkezi"));
         back.Height = 32;
-        back.CornerRadius = new CornerRadius(10);
+        back.CornerRadius = new CornerRadius(16);
         back.Margin = new Thickness(0, Gap, 0, 0);
         root.Children.Add(back);
         _refresh.ForEach(a => a());
@@ -98,39 +98,39 @@ internal sealed class ControlCenter : Popover
         _engine.ApplySettings(shell: true);
     }
 
-    private FrameworkElement Radio(string title, Func<FrameworkElement> icon, Func<bool> on, Func<string> sub, Action click, Func<string>? dynamicTitle = null)
+    /// <summary>Hap biçimli bağlantı düğmesi: renkli daire, ad ve durum.</summary>
+    private Border Radio(string title, Func<FrameworkElement> icon, Func<bool> on, Func<string> sub, Action click, Func<string>? dynamicTitle = null)
     {
-        var circle = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Child = icon() };
+        var circle = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Child = icon() };
         var name = Ui.Text(title, 12.5, Theme.Text, FontWeights.SemiBold);
         var detail = Ui.Text("", 11, Theme.SubText);
-        var text = new StackPanel { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { name, detail } };
-        var row = new DockPanel { Height = 45, Background = Brushes.Transparent, Children = { circle, text } };
-        System.Windows.Automation.AutomationProperties.SetName(row, title);
-        Ui.OnClick(row, click);
+        var text = new StackPanel { Margin = new Thickness(9, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { name, detail } };
+        var pill = Card(new DockPanel { Children = { circle, text } }, 6);
+        (pill.Height, pill.CornerRadius) = (50, new CornerRadius(25));
+        pill.MouseEnter += (_, _) => pill.Background = Theme.CardHover;
+        pill.MouseLeave += (_, _) => pill.Background = Theme.Card;
+        System.Windows.Automation.AutomationProperties.SetName(pill, title);
+        Ui.OnClick(pill, click);
         _refresh.Add(() =>
         {
             circle.Background = on() ? Theme.Accent : Theme.Dark ? Theme.B(0x40FFFFFF) : Theme.B(0x40000000);
             detail.Text = sub();
             if (dynamicTitle != null) { name.Text = dynamicTitle(); circle.Child = icon(); }
         });
-        return row;
+        return pill;
     }
 
-    private static Border Square(string glyph, string label, Func<bool> on, Action click)
+    /// <summary>Yuvarlak düğme ve altında adı.</summary>
+    private static StackPanel Round(string glyph, string label, Func<bool> on, Action click)
     {
         var active = on();
-        var icon = Glyph.Make(glyph, 20, active ? Theme.White : Theme.Text);
-        var text = Ui.Text(label, 10.5, active ? Theme.White : Theme.Text);
+        var b = Ui.Round(glyph, 46, active ? Theme.White : Theme.Text, active ? Theme.Accent : Theme.Card, click, label);
+        b.HorizontalAlignment = HorizontalAlignment.Center;
+        var text = Ui.Text(label, 10, Theme.SubText, FontWeights.Medium);
         text.HorizontalAlignment = HorizontalAlignment.Center;
-        text.Margin = new Thickness(0, 4, 0, 0);
-        var c = Card(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { icon, text } }, 4);
-        var normal = active ? Theme.Accent : Theme.Card;
-        c.Background = normal;
-        c.MouseEnter += (_, _) => { if (!active) c.Background = Theme.CardHover; };
-        c.MouseLeave += (_, _) => c.Background = normal;
-        System.Windows.Automation.AutomationProperties.SetName(c, label);
-        Ui.OnClick(c, click);
-        return c;
+        text.Margin = new Thickness(-6, 5, -6, 0);
+        text.TextTrimming = TextTrimming.None;
+        return new StackPanel { Children = { b, text } };
     }
 
     private static FrameworkElement Slider(string title, MacSlider slider)

@@ -11,6 +11,8 @@ namespace MacMode.UI;
 internal class MacWindow : ShellWindow
 {
     private const double Pad = 40;
+    /// <summary>macOS 27: tüm pencerelerde aynı köşe yarıçapı.</summary>
+    protected const double Corner = 18;
     private readonly ScaleTransform _zoom = new(1, 1);
     private Grid? _frame;
     private bool _leaving;
@@ -32,7 +34,7 @@ internal class MacWindow : ShellWindow
             var t = Ui.TrafficLights(Close, null, null);
             t.HorizontalAlignment = HorizontalAlignment.Left;
             t.VerticalAlignment = VerticalAlignment.Top;
-            t.Margin = new Thickness(13, 13, 0, 0);
+            t.Margin = new Thickness(15, 15, 0, 0);
             root.Children.Add(t);
         }
         var frame = new Grid
@@ -40,9 +42,10 @@ internal class MacWindow : ShellWindow
             Margin = new Thickness(Pad),
             Children =
             {
-                new Border { CornerRadius = new CornerRadius(12), Background = Theme.PanelSolid, Effect = new DropShadowEffect { BlurRadius = 34, ShadowDepth = 10, Direction = 270, Opacity = .4 } },
-                new Border { CornerRadius = new CornerRadius(12), Background = Theme.PanelSolid, BorderBrush = Theme.Hairline, BorderThickness = new Thickness(.8) },
+                new Border { CornerRadius = new CornerRadius(Corner), Background = Theme.PanelSolid, Effect = new DropShadowEffect { BlurRadius = 34, ShadowDepth = 10, Direction = 270, Opacity = .4 } },
+                new Border { CornerRadius = new CornerRadius(Corner), Background = Theme.PanelSolid },
                 root,
+                new Border { CornerRadius = new CornerRadius(Corner), BorderBrush = Theme.Hairline, BorderThickness = new Thickness(.8), IsHitTestVisible = false },
             },
         };
         (_frame, frame.RenderTransform, frame.RenderTransformOrigin, frame.Opacity) = (frame, _zoom, new Point(.5, .5), 0);
@@ -54,6 +57,24 @@ internal class MacWindow : ShellWindow
         int w = m.Px(width + 2 * Pad), h = m.Px((height ?? root.DesiredSize.Height) + 2 * Pad);
         int x = m.Bounds.Left + (m.Bounds.Width - w) / 2, y = m.Bounds.Top + (int)((m.Bounds.Height - h) * .42);
         Place(new RECT(x, y, x + w, y + h));
+    }
+
+    /// <summary>Köşelere kadar uzanan, duvar kağıdının rengini geçiren kenar çubuğu.</summary>
+    protected static Grid Sidebar(MonitorInfo m, double width, FrameworkElement child)
+    {
+        var r = new CornerRadius(Corner, 0, 0, Corner);
+        var b = m.Bounds;
+        var behind = new RECT(b.Left + b.Width / 5, b.Top + b.Height / 5, b.Left + b.Width * 2 / 5, b.Bottom - b.Height / 5);
+        return new Grid
+        {
+            Width = width, HorizontalAlignment = HorizontalAlignment.Left,
+            Children =
+            {
+                new Border { CornerRadius = r, Background = Glass.ForRegion(m, behind) },
+                new Border { CornerRadius = r, Background = Theme.SidebarTint, BorderBrush = Theme.Hairline, BorderThickness = new Thickness(0, 0, .8, 0) },
+                child,
+            },
+        };
     }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

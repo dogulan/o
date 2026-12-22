@@ -24,7 +24,7 @@ internal sealed class VolumeHud : ShellWindow
         for (var i = 0; i < 16; i++) { var s = new Border { Width = 9, Height = 8, Margin = new Thickness(.5, 0, .5, 0) }; _segments.Add(s); bar.Children.Add(s); }
         int side = m.Px(Side), pad = m.Px(Shade), x = m.Bounds.Left + (m.Bounds.Width - side) / 2, y = m.Bounds.Bottom - m.Px(DockWindow.ReservedHeight(Engine.Current.Settings) + 60) - side;
         var r = new RECT(x, y, x + side, y + side);
-        _panel = Ui.GlassPanel(Glass.Capture(r), 18, new Grid { Width = Side, Height = Side, Children = { _icon, bar } });
+        _panel = Ui.GlassPanel(Glass.Capture(r), 26, new Grid { Width = Side, Height = Side, Children = { _icon, bar } });
         _panel.Margin = new Thickness(Shade);
         Content = _panel;
         IsHitTestVisible = false;

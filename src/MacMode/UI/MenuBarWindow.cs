@@ -22,7 +22,8 @@ internal sealed class MenuBarWindow : ShellWindow
     private readonly StackPanel _left = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
     private readonly StackPanel _right = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0) };
     private readonly TextBlock _appName, _clock;
-    private readonly Border _battery, _wifi, _bluetooth, _volume;
+    private readonly Border _battery, _wifi;
+    private readonly Border? _bluetooth, _volume;
     private readonly List<(Border Item, Action Open)> _menus = [];
     private readonly Brush _ink;
     private readonly RECT _bounds;
@@ -36,6 +37,7 @@ internal sealed class MenuBarWindow : ShellWindow
         (_monitor, _engine) = (m, engine);
         _bounds = new RECT(m.Bounds.Left, m.Bounds.Top, m.Bounds.Right, m.Bounds.Top + m.Px(BarHeight));
         var light = Glass.Luminance(m, _bounds) > 0.62;
+        var set = engine.Settings;
         _ink = light ? Theme.B(0xE0000000) : Theme.B(0xF2FFFFFF);
 
         _appName = Label("Finder", FontWeights.Bold);
@@ -50,12 +52,13 @@ internal sealed class MenuBarWindow : ShellWindow
         AddMenu(Label("Görünüm"), ViewMenu, "Görünüm");
         AddMenu(Label("Pencere"), WindowMenu, "Pencere");
 
-        _bluetooth = AddStatus("Bluetooth", BluetoothMenu);
-        _volume = AddStatus("Ses", () => ControlCenter.Toggle(_monitor, _engine, this, RightAnchor));
+        if (set.MenuBluetooth) _bluetooth = AddStatus("Bluetooth", BluetoothMenu);
+        if (set.MenuSound) _volume = AddStatus("Ses", () => ControlCenter.Toggle(_monitor, _engine, this, RightAnchor));
         _battery = AddStatus("Pil", BatteryMenu);
         _wifi = AddStatus("Wi-Fi", WifiMenu);
-        AddStatus("Spotlight", () => _engine.ToggleSpotlight(_monitor)).Child = Glyph.Make("search", 16, _ink);
+        if (set.MenuSpotlight) AddStatus("Spotlight", () => _engine.ToggleSpotlight(_monitor)).Child = Glyph.Make("search", 16, _ink);
         AddStatus("Kontrol Merkezi", () => ControlCenter.Toggle(_monitor, _engine, this, RightAnchor)).Child = Glyph.Make("control", 17, _ink);
+        AddStatus("Siri", () => _engine.ToggleSiri(_monitor)).Child = Glyph.Make("siri", 18, _ink);
         Border when = null!;
         when = AddStatus("Tarih ve saat", () => NotificationCenter.Toggle(_monitor, _engine, when));
         when.Child = _clock;
@@ -66,16 +69,15 @@ internal sealed class MenuBarWindow : ShellWindow
         dock.Children.Add(_left);
         var slide = new TranslateTransform(0, -BarHeight);
         IsVisibleChanged += (_, _) => { if (IsVisible) Frames.Run(320, t => slide.Y = -BarHeight * (1 - Frames.EaseOut(t))); };
-        Content = new Grid
+        // macOS 27: çubuk tümüyle saydamdır; boş yerleri yine de tıklamayı alır
+        var bar = new Grid { RenderTransform = slide, Background = Theme.B(0x01000000) };
+        if (set.MenuBarBackground)
         {
-            RenderTransform = slide,
-            Children =
-            {
-                new Border { Background = Glass.ForRegion(m, _bounds) },
-                new Border { Background = light ? Theme.B(0x59FFFFFF) : Theme.B(0x38000000) },
-                dock,
-            },
-        };
+            bar.Children.Add(new Border { Background = Glass.ForRegion(m, _bounds) });
+            bar.Children.Add(new Border { Background = light ? Theme.B(0x59FFFFFF) : Theme.B(0x38000000) });
+        }
+        bar.Children.Add(dock);
+        Content = bar;
         RefreshStatus();
         RefreshApp();
         RefreshClock();
@@ -92,7 +94,7 @@ internal sealed class MenuBarWindow : ShellWindow
 
     private Border Item(UIElement child, string name, double pad)
     {
-        var b = new HitBorder { Child = child, Padding = new Thickness(pad, 0, pad, 0), Margin = new Thickness(0, 2.5, 0, 2.5), CornerRadius = new CornerRadius(5), Background = Brushes.Transparent };
+        var b = new HitBorder { Child = child, Padding = new Thickness(pad, 0, pad, 0), Margin = new Thickness(0, 2.5, 0, 2.5), CornerRadius = new CornerRadius(11), Background = Brushes.Transparent };
         System.Windows.Automation.AutomationProperties.SetName(b, name);
         return b;
     }
@@ -152,21 +154,20 @@ internal sealed class MenuBarWindow : ShellWindow
     public void RefreshStatus()
     {
         var s = _engine.Status;
-        _bluetooth.Visibility = s.HasBluetooth ? Visibility.Visible : Visibility.Collapsed;
-        _bluetooth.Child = Glyph.Make("bluetooth", 16, _ink);
-        _bluetooth.Opacity = s.BluetoothOn ? 1 : .4;
-
-        _volume.Visibility = s.Audio.Available ? Visibility.Visible : Visibility.Collapsed;
-        _volume.Child = Glyph.Make(s.Audio.Muted || s.Audio.Level < .005 ? "mute" : "speaker", 18, _ink);
+        if (_bluetooth != null)
+        {
+            _bluetooth.Visibility = s.HasBluetooth ? Visibility.Visible : Visibility.Collapsed;
+            _bluetooth.Child = Glyph.Make("bluetooth", 16, _ink);
+            _bluetooth.Opacity = s.BluetoothOn ? 1 : .4;
+        }
+        if (_volume != null)
+        {
+            _volume.Visibility = s.Audio.Available ? Visibility.Visible : Visibility.Collapsed;
+            _volume.Child = Glyph.Make(s.Audio.Muted || s.Audio.Level < .005 ? "mute" : "speaker", 18, _ink);
+        }
 
         _battery.Visibility = s.Battery != null ? Visibility.Visible : Visibility.Collapsed;
-        if (s.Battery is { } b)
-        {
-            var text = Label($"%{b}");
-            text.FontSize = 12;
-            text.Margin = new Thickness(0, 0, 5, 0);
-            _battery.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { text, Glyph.Battery(b, s.Charging, _ink) } };
-        }
+        if (s.Battery is { } b) _battery.Child = Glyph.Battery(b, s.Charging, _ink, _engine.Settings.BatteryPercent);
         _wifi.Child = s.HasWifi ? Glyph.Wifi(18, _ink, s.WifiBars, s.WifiOn) : Glyph.Make(s.Wired ? "ethernet" : "globe", 17, _ink);
         _wifi.Opacity = s.HasWifi || s.Wired ? 1 : .45;
     }
@@ -264,6 +265,7 @@ internal sealed class MenuBarWindow : ShellWindow
         MenuEntry.Separator,
         Key("Tam Ekrana Geç", "F11", 0x7A),
         new("Mission Control", () => _engine.OpenMissionControl(_monitor), "Win+Tab"),
+        new("Görsel Zeka…", () => _engine.OpenVision(_monitor)),
         new("Launchpad", () => _engine.ToggleLaunchpad(_monitor), _engine.Settings.StartKey == Core.StartKey.Launchpad ? "Win" : ""),
         new("Masaüstünü Göster", () => Native.SendKeys(0x5B, 'D'), "Win+D"),
     ];

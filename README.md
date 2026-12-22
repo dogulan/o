@@ -1,6 +1,6 @@
 # Mac Mode
 
-Windows 11'i tek tıkla macOS görünümüne geçiren, tek tıkla eski hâline döndüren yerel (native) uygulama.
+Windows 11'i tek tıkla **macOS 27 "Golden Gate"** görünümüne geçiren, tek tıkla eski hâline döndüren yerel (native) uygulama.
 
 C# / .NET 10 / WPF ve belgelenmiş Win32 çağrılarıyla yazıldı. Electron, tarayıcı motoru, DLL enjeksiyonu, sistem dosyası yaması ya da yönetici hakkı yoktur.
 
@@ -28,23 +28,32 @@ Aşağıdakilerin hepsi aynı işi yapar:
 - Masaüstündeki **Mac Mode** simgesine yeniden çift tıklamak
 - Kontrol Merkezi → **Windows Moduna Dön**
 
+## 2.0 ile gelenler: macOS 27
+
+- **Liquid Glass**: yeni cam kenarları, daha okunaklı zemin ve camı ultra şeffaftan tamamen renkliye kadar ayarlayan sürgü (Ayarlar → Görünüm).
+- **Saydam menü çubuğu**, dolu pil simgesi ve Siri düğmesi. Pil yüzdesi, ses, Bluetooth ve Spotlight simgeleri istenirse açılır (Ayarlar → Menü Çubuğu).
+- **Siri**: menü çubuğundan koyu cam panel, ayrıca sohbet geçmişli Siri uygulaması. Türkçe komutları bilgisayarınızda anlar: "Spotify'ı aç", "sesi %40 yap", "10 dakikalık zamanlayıcı kur", "yarın 15:30'da toplantı ekle", "250'nin yüzde 18'i kaç", "koyu moda geç".
+- **Spotlight "Ara ya da Sor"**: soru ya da komut yazınca ilk sonuç Siri'ye Sor olur.
+- **Görsel Zeka**: ekranda bir alan seçin; metnini kopyalayın, Siri'ye taşıyın, çevirin ya da görselini arayın.
+- Köşelere kadar uzanan kenar çubukları, tek tip pencere köşeleri, arkadaki pencerede içi boş düğmeler, yeni Kontrol Merkezi ve dört yeni duvar kağıdı.
+
 ## Neler var
 
 | Bölüm | İçerik |
 | --- | --- |
 | Açılış | Siyaha geçiş, Apple logosu, ilerleme çubuğu, isteğe bağlı açılış sesi |
-| Menü çubuğu | Apple menüsü, etkin uygulamanın adı ve menüleri, Wi-Fi, Bluetooth, ses, pil, saat |
-| Kontrol Merkezi | Wi-Fi ve Bluetooth anahtarı, parlaklık ve ses sürgüsü, medya denetimi, koyu görünüm |
+| Menü çubuğu | Apple menüsü, etkin uygulamanın adı ve menüleri, pil, Wi-Fi, Kontrol Merkezi, Siri, saat |
+| Kontrol Merkezi | Wi-Fi ve Bluetooth anahtarı, parlaklık ve ses sürgüsü, medya denetimi, koyu görünüm, ekran görüntüsü, Görsel Zeka |
 | Dock | Büyüyen ikonlar, açılırken zıplama, çalışan uygulama noktası, dolu/boş çöp sepeti, sürükleyerek sıralama |
 | Launchpad | **Win** tuşu Başlat menüsü yerine Launchpad'i açar; tüm uygulamalar, sayfalar, yazarak arama |
-| Spotlight | **Alt+Space**: uygulama, dosya, ayar, hesap (`12,5*4+3`), web araması |
+| Spotlight | **Alt+Space**: uygulama, dosya, ayar, hesap (`12,5*4+3`), Siri, web araması |
 | Pencereler | Windows'un küçült/büyüt/kapat düğmelerinin yerinde kırmızı-sarı-yeşil düğmeler. Yeşilin üzerinde bekleyince yerleştirme menüsü |
 | Mission Control | **Win+Tab**: tüm pencereler canlı görüntüleriyle yan yana |
 | Uygulama değiştirici | **Alt+Tab**: uygulamalar arasında geçiş. **Alt + Tab'ın üstündeki tuş**: aynı uygulamanın pencereleri |
 | Bildirim Merkezi | Saate tıklayınca takvim, saat, pil ve çalan parça; Windows bildirimlerine düğme |
 | Animasyonlar | Pencere Dock'a cin gibi süzülür ve geri açılır; Dock ikonları büyüyerek gelir, bildirimde zıplar; paneller yaylanarak açılır, solarak kapanır |
 | Ses göstergesi | Ses tuşlarında ekranın altında 16 bölmeli Mac göstergesi |
-| Görünüm | macOS tarzı imleç seti, üç duvar kağıdı, sistem sesleri |
+| Görünüm | macOS tarzı imleç seti, yedi duvar kağıdı, sistem sesleri |
 | Oyun kipi | Tam ekran oyun ya da video açılınca Dock ve menü çubuğu gizlenir |
 | Ekranlar | Tüm ekranlar ya da yalnızca ana ekran |
 
@@ -75,6 +84,16 @@ Tercihler: Apple menüsü → **Mac Mode Ayarları…**
 Win, Alt+Tab, Win+Tab ve ses tuşları bir klavye kancasıyla yakalanır. Kanca Mac Mode'un kendi sürecinde çalışır, basılan tuşları kaydetmez, süreç kapanınca kendiliğinden yok olur ve tam ekran oyunda kaldırılır. Ayarlar → Pencere ve Oyun bölümünden her biri kapatılabilir.
 
 `explorer.exe` ve `System32` değiştirilmez. Görev çubuğu yalnızca gizlenir.
+
+## Siri ve gizlilik
+
+Apple'ın Siri AI modeli yalnızca Apple aygıtlarında çalışır; Windows'a getirilemez. Buradaki Siri, komutları bilgisayarınızda çözümleyen yerel bir yardımcıdır:
+
+- Yazdıklarınız kendiliğinden hiçbir yere gönderilmez. Genel sorularda **Copilot'a Sor** ve **Web'de Ara** düğmeleri çıkar; metin ancak siz basınca tarayıcıda açılır. "Hava nasıl", "… çevir" ve "… ara" komutları da tarayıcıda Google sayfası açar.
+- Sohbetler `%LOCALAPPDATA%\MacMode\siri.json` dosyasında durur; tek tek ya da topluca silinebilir.
+- Görsel Zeka metni Windows'un yerleşik tanımasıyla, çevrimdışı okur. **Görsel Ara** resmi panoya kopyalar ve Google Lens sayfasını açar; yapıştırmak size kalır.
+- Zamanlayıcı ve hatırlatmalar Mac Mode açık olduğu sürece çalışır. İleri tarihli hatırlatmalar takvim uygulamanıza etkinlik olarak açılır.
+- Mikrofon düğmesi Windows'un sesle yazmasını (Win+H) başlatır.
 
 ## Bilinen sınırlar
 

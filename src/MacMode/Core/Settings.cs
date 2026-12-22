@@ -16,10 +16,21 @@ public sealed class Settings
     public bool StartupChime { get; set; } = true;
     public MonitorMode Monitors { get; set; } = MonitorMode.All;
     public Appearance Appearance { get; set; } = Appearance.Auto;
+    /// <summary>Liquid Glass: 0 = ultra şeffaf, 1 = tamamen renkli.</summary>
+    public double GlassTint { get; set; } = .5;
+
+    public bool MenuBarBackground { get; set; }
+    public bool BatteryPercent { get; set; }
+    public bool MenuSound { get; set; }
+    public bool MenuBluetooth { get; set; }
+    public bool MenuSpotlight { get; set; }
+
+    /// <summary>Soru gibi görünen metinde Spotlight'ın en iyi sonucu "Siri'ye Sor" olsun.</summary>
+    public bool SiriFirst { get; set; } = true;
 
     public bool ChangeWallpaper { get; set; } = true;
     /// <summary>Gömülü duvar kağıdı adı ya da bir resim dosyasının tam yolu.</summary>
-    public string Wallpaper { get; set; } = "Alacakaranlik";
+    public string Wallpaper { get; set; } = "AltinKapi";
     public bool ChangeCursors { get; set; } = true;
     /// <summary>false = siyah kenarlı beyaz, true = macOS'un beyaz kenarlı siyah imleci.</summary>
     public bool BlackCursor { get; set; }
@@ -45,6 +56,8 @@ public sealed class Settings
     public bool TrafficLights { get; set; } = true;
     public bool GameMode { get; set; } = true;
     public bool Installed { get; set; }
+    /// <summary>Ayar dosyasının sürümü; eski dosyada yoktur (0).</summary>
+    public int Schema { get; set; }
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -53,14 +66,17 @@ public sealed class Settings
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public string ToJson() => JsonSerializer.Serialize(this, Options);
+    public string ToJson() { Schema = 2; return JsonSerializer.Serialize(this, Options); }
 
     public static Settings FromJson(string json)
     {
         var s = JsonSerializer.Deserialize<Settings>(json, Options) ?? new Settings();
         s.DockIconSize = double.IsFinite(s.DockIconSize) ? Math.Clamp(s.DockIconSize, 32, 96) : 52;
         s.DockMagnification = double.IsFinite(s.DockMagnification) ? Math.Clamp(s.DockMagnification, 1, 2.5) : 1.7;
-        s.Wallpaper ??= "Alacakaranlik";
+        s.GlassTint = double.IsFinite(s.GlassTint) ? Math.Clamp(s.GlassTint, 0, 1) : .5;
+        s.Wallpaper ??= "AltinKapi";
+        // 1.x'in varsayılan duvar kağıdını kullananlar yenisine geçer; kendi seçtiği resme dokunulmaz
+        if (s.Schema < 2 && s.Wallpaper == "Alacakaranlik") s.Wallpaper = "AltinKapi";
         s.DockPinned?.RemoveAll(string.IsNullOrWhiteSpace);
         return s;
     }

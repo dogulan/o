@@ -25,7 +25,7 @@ internal sealed class WindowButtons : IDisposable
     private const long WS_MINIMIZEBOX = 0x20000, WS_MAXIMIZEBOX = 0x10000, WS_SYSMENU = 0x80000, WS_THICKFRAME = 0x40000;
     /// <summary>Renk ne zaman yeniden okunur: odak geçişinin sonunda ve yavaş açılan uygulama içeriğini çizince.</summary>
     private static readonly int[] SettleMs = [110, 110, 110, 700, 1500];
-    private const double CaptionHeight = 31, Spacing = 20, Radius = 6;
+    private const double CaptionHeight = 31, Spacing = 22, Radius = 7;
     private static readonly Geometry[] Glyphs = [.. Ui.Lights.Select(l => Theme.Frozen(l.Glyph))];
 
     private sealed class Overlay
@@ -361,9 +361,9 @@ internal sealed class WindowButtons : IDisposable
                 var ink = dark ? Theme.B(o.Active ? 0xE6FFFFFF : 0x73FFFFFF) : Theme.B(o.Active ? 0xD9000000 : 0x66000000);
                 var t = new FormattedText(o.Title, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 12.5, ink, s)
                 {
-                    MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, MaxTextWidth = Math.Max(10, dw - 170),
+                    MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, MaxTextWidth = Math.Max(10, dw - 184),
                 };
-                dc.DrawText(t, new Point(Math.Max(85, (dw - t.Width) / 2), (dh - t.Height) / 2));
+                dc.DrawText(t, new Point(Math.Max(92, (dw - t.Width) / 2), (dh - t.Height) / 2));
             }
             for (var i = 0; i < 3; i++) Light(dc, o, i, new Point(LightX(o, i), dh / 2), dark);
         }
@@ -392,12 +392,15 @@ internal sealed class WindowButtons : IDisposable
     {
         var l = Ui.Lights[i];
         var on = Enabled(o, i) && (o.Active || o.Inside);
-        var fill = on ? Theme.B(l.Fill) : Theme.B(dark ? 0xFF5B5B60 : 0xFFD0D0D4);
-        dc.DrawEllipse(fill, new Pen(on ? Theme.B(l.Edge) : Theme.B(dark ? 0x1FFFFFFFu : 0x24000000u), .6), c, Radius - .3, Radius - .3);
+        // macOS 27: arkadaki pencerenin düğmeleri içi boş halkadır
+        if (on) dc.DrawEllipse(Theme.B(l.Fill), new Pen(Theme.B(l.Edge), .6), c, Radius - .3, Radius - .3);
+        else dc.DrawEllipse(null, new Pen(Theme.B(dark ? 0x66FFFFFFu : 0x4D000000u), 1.3), c, Radius - .65, Radius - .65);
         if (o.Pressed == i && o.Hover == i) dc.DrawEllipse(Theme.B(0x40000000), null, c, Radius, Radius);
         if (!o.Inside || !Enabled(o, i)) return;
         dc.PushTransform(new TranslateTransform(c.X - Radius, c.Y - Radius));
-        dc.DrawGeometry(l.Filled ? Theme.B(l.Ink) : null, l.Filled ? null : new Pen(Theme.B(l.Ink), 1.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Glyphs[i]);
+        dc.PushTransform(new ScaleTransform(Radius / 6, Radius / 6)); // simgeler 12 birimlik ızgarada
+        dc.DrawGeometry(l.Filled ? Theme.B(l.Ink) : null, l.Filled ? null : new Pen(Theme.B(l.Ink), 1.3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Glyphs[i]);
+        dc.Pop();
         dc.Pop();
     }
 
@@ -420,7 +423,7 @@ internal sealed class WindowButtons : IDisposable
     private static bool Enabled(Overlay o, int i) => i == 0 || (o.Style & (i == 1 ? WS_MINIMIZEBOX : WS_MAXIMIZEBOX)) != 0;
 
     /// <summary>Düğme merkezinin örtü içindeki yeri (DIP).</summary>
-    private static double LightX(Overlay o, int i) => o.Standard ? 19 + i * Spacing : o.Bounds.Width / o.Scale - 20 - (2 - i) * Spacing;
+    private static double LightX(Overlay o, int i) => o.Standard ? 20 + i * Spacing : o.Bounds.Width / o.Scale - 21 - (2 - i) * Spacing;
 
     // ---- Fare ----
 

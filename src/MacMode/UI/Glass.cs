@@ -97,10 +97,11 @@ internal static class Glass
     }
 
     /// <summary>Ekranın o anki görüntüsünü küçültüp bulanıklaştırır (yalnızca panel açılırken, birkaç ms).</summary>
-    public static ImageSource? Capture(RECT r)
+    /// <param name="dark">Koyu mu açık mı cam; null = görünüme göre. Parlaklık o yöne sıkıştırılır ki yazı her zeminde okunsun.</param>
+    public static ImageSource? Capture(RECT r, bool? dark = null)
     {
         int w = Math.Max(1, r.Width / 4), h = Math.Max(1, r.Height / 4);
-        return ScreenGrab.Screen(r, w, h) is { } px ? Blur(px, w, h, 7, 1.4) : null;
+        return ScreenGrab.Screen(r, w, h) is { } px ? Blur(px, w, h, 6, 1.5, dark ?? Theme.Dark) : null;
     }
 
     public static byte[] Pixels(BitmapSource s, out int w, out int h)
@@ -113,7 +114,7 @@ internal static class Glass
     }
 
     /// <summary>Üç geçişli kutu bulanıklığı (Gauss'a yakın) + doygunluk artışı (macOS "vibrancy").</summary>
-    private static BitmapSource Blur(byte[] p, int w, int h, int radius, double saturation)
+    private static BitmapSource Blur(byte[] p, int w, int h, int radius, double saturation, bool? toward = null)
     {
         var tmp = new byte[p.Length];
         for (var i = 0; i < 3; i++)
@@ -124,7 +125,11 @@ internal static class Glass
         for (var i = 0; i < p.Length; i += 4)
         {
             var l = .114 * p[i] + .587 * p[i + 1] + .299 * p[i + 2];
-            for (var c = 0; c < 3; c++) p[i + c] = (byte)Math.Clamp(l + (p[i + c] - l) * saturation, 0, 255);
+            for (var c = 0; c < 3; c++)
+            {
+                var v = l + (p[i + c] - l) * saturation;
+                p[i + c] = (byte)Math.Clamp(toward switch { true => v * .58, false => v * .42 + 142, _ => v }, 0, 255);
+            }
             p[i + 3] = 255;
         }
         var b = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, p, w * 4);

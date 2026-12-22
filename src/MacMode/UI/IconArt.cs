@@ -15,7 +15,7 @@ internal static class IconArt
         ["finder"] = Finder, ["launchpad"] = Launchpad, ["browser"] = Browser, ["settings"] = Settings, ["notes"] = Notes, ["mail"] = Mail,
         ["photos"] = Photos, ["music"] = Music, ["terminal"] = Terminal, ["calculator"] = Calculator, ["store"] = Store, ["clock"] = Clock,
         ["camera"] = Camera, ["activity"] = Activity, ["messages"] = Messages, ["folder"] = Folder, ["trash"] = dc => Trash(dc, false),
-        ["trash-full"] = dc => Trash(dc, true), ["maps"] = Maps, ["preview"] = Preview, ["generic"] = Generic,
+        ["trash-full"] = dc => Trash(dc, true), ["maps"] = Maps, ["preview"] = Preview, ["generic"] = Generic, ["siri"] = SiriOrb, ["vision"] = Vision,
     };
     private static readonly Dictionary<string, ImageSource> Cache = [];
 
@@ -110,7 +110,15 @@ internal static class IconArt
     }
 
     private static void Rim(DrawingContext dc) =>
-        dc.DrawGeometry(null, new Pen(new LinearGradientBrush(Theme.C(0x66FFFFFF), Theme.C(0x14000000), 90), .8), Squircle);
+        dc.DrawGeometry(null, Edge, Inner);
+
+    /// <summary>Liquid Glass kenarı: sol üstte ve sağ altta parlayan ince ışık.</summary>
+    private static readonly Geometry Inner = MakeSquircle(5, 88.8);
+    private static readonly Pen Edge = new(new LinearGradientBrush
+    {
+        StartPoint = new Point(0, 0), EndPoint = new Point(1, 1),
+        GradientStops = { new(Theme.C(0xD9FFFFFF), 0), new(Theme.C(0x2EFFFFFF), .32), new(Theme.C(0x1FFFFFFF), .7), new(Theme.C(0x8CFFFFFF), 1) },
+    }, 1.2);
 
     private static void Clipped(DrawingContext dc, Action a) { dc.PushClip(Squircle); a(); dc.Pop(); }
 
@@ -123,6 +131,30 @@ internal static class IconArt
     }
 
     // ---- Çizimler ----
+
+    private static void SiriOrb(DrawingContext dc)
+    {
+        Body(dc, V(0xFF2B2C33, 0xFF07070A));
+        // Camsı küre: içinde üst üste binen renk bulutları
+        dc.PushClip(new EllipseGeometry(new Point(50, 50), 30, 30));
+        dc.DrawRectangle(F(0xFF101225), null, new Rect(0, 0, 100, 100));
+        void Glow(uint c, double x, double y, double rx, double ry) => dc.DrawEllipse(new RadialGradientBrush(Theme.C(c), Theme.C(c & 0x00FFFFFF)), null, new Point(x, y), rx, ry);
+        Glow(0xF24A6BFF, 36, 38, 30, 27);
+        Glow(0xE6FF4F9A, 66, 60, 29, 25);
+        Glow(0xD92FE0E6, 38, 68, 25, 20);
+        Glow(0xC7B66BFF, 62, 34, 24, 20);
+        dc.DrawGeometry(null, S(0xF2FFFFFF, 3.4), P("M20,52 C33,40 43,44 50,51 S68,60 80,47"));
+        dc.Pop();
+        dc.DrawEllipse(null, new Pen(new LinearGradientBrush(Theme.C(0xE6FFFFFF), Theme.C(0x40FFFFFF), 65), 1.6), new Point(50, 50), 30, 30);
+    }
+
+    private static void Vision(DrawingContext dc)
+    {
+        Body(dc, V(0xFFFFFFFF, 0xFFE2E6F0));
+        var edge = new Pen(new LinearGradientBrush(Theme.C(0xFF3C6BFF), Theme.C(0xFFFF4F8A), 45), 5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        dc.DrawGeometry(null, edge, P("M24,38 V31 A7,7 0 0 1 31,24 H38 M62,24 H69 A7,7 0 0 1 76,31 V38 M76,62 V69 A7,7 0 0 1 69,76 H62 M38,76 H31 A7,7 0 0 1 24,69 V62"));
+        dc.DrawGeometry(edge.Brush, null, P("M50,31 L55,45 L69,50 L55,55 L50,69 L45,55 L31,50 L45,45 Z"));
+    }
 
     private static void Finder(DrawingContext dc)
     {

@@ -33,6 +33,23 @@ internal static class Glyph
         ["pause"] = [new("M6.5,5 H10 V19 H6.5 Z M14,5 H17.5 V19 H14 Z", true)],
         ["next"] = [new("M4,6 L12,12 L4,18 Z M12,6 L20,12 L12,18 Z", true)],
         ["prev"] = [new("M20,6 L12,12 L20,18 Z M12,6 L4,12 L12,18 Z", true)],
+        ["siri"] = [new("M12,3.6 A8.4,8.4 0 1 1 11.99,3.6 Z", false, 1.7), new("M3.8,12.9 C6.6,9.6 9.4,10.2 12,12.2 S17.6,14.8 20.2,11.3", false, 1.7)],
+        ["mic"] = [new("M12,3.5 A2.9,2.9 0 0 1 14.9,6.4 V11.6 A2.9,2.9 0 0 1 9.1,11.6 V6.4 A2.9,2.9 0 0 1 12,3.5 Z", true), new("M6.3,11.2 A5.7,5.7 0 0 0 17.7,11.2 M12,17 V20.4 M9,20.4 H15", false, 1.7)],
+        ["plus"] = [new("M12,5 V19 M5,12 H19", false, 1.9)],
+        ["close"] = [new("M6.2,6.2 L17.8,17.8 M17.8,6.2 L6.2,17.8", false, 2)],
+        ["expand"] = [new("M14,4.5 H19.5 V10 M19.5,4.5 L13.4,10.6 M10,19.5 H4.5 V14 M4.5,19.5 L10.6,13.4", false, 1.9)],
+        ["up"] = [new("M12,19.5 V5 M5.8,11.2 L12,5 L18.2,11.2", false, 2.4)],
+        ["pin"] = [new("M9,3.8 H15 L14.3,10 L17.4,13.2 H6.6 L9.7,10 Z", true), new("M12,13.2 V20.6", false, 1.7)],
+        ["bin"] = [new("M4.5,6.6 H19.5 M9,6.4 V4.2 H15 V6.4 M6.4,6.8 L7.4,19.8 H16.6 L17.6,6.8 M10.2,10 V16.6 M13.8,10 V16.6", false, 1.6)],
+        ["eye"] = [new("M4,8.4 V6 A2,2 0 0 1 6,4 H8.4 M15.6,4 H18 A2,2 0 0 1 20,6 V8.4 M20,15.6 V18 A2,2 0 0 1 18,20 H15.6 M8.4,20 H6 A2,2 0 0 1 4,18 V15.6", false, 1.8), new("M12,8.2 L13,11 L15.8,12 L13,13 L12,15.8 L11,13 L8.2,12 L11,11 Z", true)],
+        ["text"] = [new("M5,7.6 V5 H19 V7.6 M12,5 V19 M9,19 H15", false, 1.9)],
+        ["copy"] = [new("M9,8.4 H18 A1.4,1.4 0 0 1 19.4,9.8 V18.6 A1.4,1.4 0 0 1 18,20 H9 A1.4,1.4 0 0 1 7.6,18.6 V9.8 A1.4,1.4 0 0 1 9,8.4 Z M4.6,15.2 V5.4 A1.4,1.4 0 0 1 6,4 H14.6", false, 1.7)],
+        ["save"] = [new("M12,4 V14.6 M7.4,10.2 L12,14.8 L16.6,10.2 M4.6,16.4 V19 A1.2,1.2 0 0 0 5.8,20.2 H18.2 A1.2,1.2 0 0 0 19.4,19 V16.4", false, 1.8)],
+        ["paint"] = [new("M12,3.6 C15.4,7.8 17.8,10.6 17.8,14.2 A5.8,5.8 0 0 1 6.2,14.2 C6.2,10.6 8.6,7.8 12,3.6 Z", false, 1.7), new("M12,8 C14,10.4 15.4,12.3 15.4,14.3 A3.4,3.4 0 0 1 12,17.7 Z", true)],
+        ["keyboard"] = [new("M4.6,6.4 H19.4 A1.6,1.6 0 0 1 21,8 V16 A1.6,1.6 0 0 1 19.4,17.6 H4.6 A1.6,1.6 0 0 1 3,16 V8 A1.6,1.6 0 0 1 4.6,6.4 Z M6.6,10 H6.7 M10.2,10 H10.3 M13.8,10 H13.9 M17.3,10 H17.4 M8,14 H16", false, 1.7)],
+        ["gear"] = [new("M12,8.6 A3.4,3.4 0 1 1 11.99,8.6 M12,3.2 V6 M12,18 V20.8 M3.2,12 H6 M18,12 H20.8 M5.8,5.8 L7.8,7.8 M16.2,16.2 L18.2,18.2 M18.2,5.8 L16.2,7.8 M7.8,16.2 L5.8,18.2", false, 2.1)],
+        ["menubar"] = [new("M4.8,5 H19.2 A1.6,1.6 0 0 1 20.8,6.6 V17.4 A1.6,1.6 0 0 1 19.2,19 H4.8 A1.6,1.6 0 0 1 3.2,17.4 V6.6 A1.6,1.6 0 0 1 4.8,5 Z", false, 1.6), new("M4,5.8 H20 V9 H4 Z", true)],
+        ["dock"] = [new("M4.8,5 H19.2 A1.6,1.6 0 0 1 20.8,6.6 V17.4 A1.6,1.6 0 0 1 19.2,19 H4.8 A1.6,1.6 0 0 1 3.2,17.4 V6.6 A1.6,1.6 0 0 1 4.8,5 Z", false, 1.6), new("M7,14 H17 V16.8 H7 Z", true)],
         ["check"] = [new("M5,12.5 L10,17.5 L19,6.5", false, 2.4)],
         ["ethernet"] = [new("M12,3.5 V20.5 M7,8.5 L3.5,12 L7,15.5 M17,8.5 L20.5,12 L17,15.5 M7.5,12 H7.6 M16.4,12 H16.5", false, 1.8)],
         ["globe"] = [new("M12,3.5 A8.5,8.5 0 1 1 11.99,3.5 M3.5,12 H20.5 M12,3.5 C6.6,8.5 6.6,15.5 12,20.5 C17.4,15.5 17.4,8.5 12,3.5", false, 1.5)],
@@ -55,17 +72,22 @@ internal static class Glyph
         return Build(p, size, brush);
     }
 
-    public static FrameworkElement Battery(double percent, bool charging, Brush brush)
+    public static FrameworkElement Battery(double percent, bool charging, Brush brush, bool number)
     {
-        var fill = percent <= 10 && !charging ? Theme.B(0xFFFF3B30) : charging ? Theme.B(0xFF34C759) : brush;
-        var c = new Canvas { Width = 27, Height = 13, VerticalAlignment = VerticalAlignment.Center };
-        c.Children.Add(new Border { Width = 24, Height = 12.5, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = brush, Opacity = .45 });
-        var inner = new Border { Width = Math.Max(2, 20 * percent / 100), Height = 8.5, CornerRadius = new CornerRadius(2.3), Background = fill };
-        Canvas.SetLeft(inner, 2); Canvas.SetTop(inner, 2);
-        c.Children.Add(inner);
-        c.Children.Add(new ShapePath { Data = Geometry.Parse("M25,4 A2.6,2.6 0 0 1 25,8.6 Z"), Fill = brush, Opacity = .5 });
-        if (charging)
-            c.Children.Add(new ShapePath { Data = Geometry.Parse("M13.4,0.6 L8.4,7.2 H11.6 L10.4,12 L15.6,5.3 H12.3 Z"), Fill = brush, Stroke = Theme.B(0x55000000), StrokeThickness = .4 });
+        var fill = percent <= 20 && !charging ? Theme.B(0xFFFF3B30) : charging ? Theme.B(0xFF34C759) : brush;
+        var c = new Canvas { Width = 28, Height = 13, VerticalAlignment = VerticalAlignment.Center };
+        // Dolu hap: boş kısım yarı saydam, dolu kısım düz renk
+        c.Children.Add(new Border { Width = 25, Height = 13, CornerRadius = new CornerRadius(4.4), Background = brush, Opacity = .38 });
+        c.Children.Add(new Border { Width = 25, Height = 13, CornerRadius = new CornerRadius(4.4), Background = fill, Clip = new RectangleGeometry(new Rect(0, 0, Math.Max(3, 25 * percent / 100), 13)) });
+        c.Children.Add(new ShapePath { Data = Geometry.Parse("M26,4.3 A2.4,2.4 0 0 1 26,8.7 Z"), Fill = brush, Opacity = percent >= 99 ? 1 : .45 });
+        if (number)
+        {
+            var light = brush is SolidColorBrush { Color.R: > 128 } && fill == brush;
+            var t = new TextBlock { Text = percent.ToString("0"), FontSize = percent >= 100 ? 8.5 : 10, FontWeight = FontWeights.Bold, Foreground = light ? Theme.B(0xE6000000) : Theme.White, Width = 25, TextAlignment = TextAlignment.Center };
+            Canvas.SetTop(t, percent >= 100 ? 1.2 : .2);
+            c.Children.Add(t);
+        }
+        else if (charging) c.Children.Add(new ShapePath { Data = Geometry.Parse("M13.6,1 L8.6,7.4 H11.8 L10.6,12 L15.8,5.6 H12.5 Z"), Fill = Theme.White });
         return c;
     }
 
@@ -118,11 +140,34 @@ internal static class Ui
             {
                 new Border { CornerRadius = r, Background = Theme.PanelSolid, Effect = new DropShadowEffect { BlurRadius = shadow, ShadowDepth = shadow / 4, Direction = 270, Opacity = .34 } },
                 new Border { CornerRadius = r, Background = behind == null ? Theme.PanelSolid : new ImageBrush(behind) { Stretch = Stretch.Fill } },
-                new Border { CornerRadius = r, Background = behind == null ? null : Theme.PanelTint, BorderThickness = new Thickness(1), BorderBrush = Theme.Hairline },
-                new Border { CornerRadius = new CornerRadius(Math.Max(0, radius - 1)), Margin = new Thickness(1), BorderThickness = new Thickness(.8), BorderBrush = Theme.EdgeLight },
+                Lens(behind, radius),
+                new Border { CornerRadius = r, Background = behind == null ? null : Theme.PanelTint, BorderThickness = new Thickness(.8), BorderBrush = Theme.Hairline },
+                new Border { CornerRadius = new CornerRadius(Math.Max(0, radius - .8)), Margin = new Thickness(.8), BorderThickness = new Thickness(1), BorderBrush = Theme.Specular },
                 child,
             },
         };
+    }
+
+    /// <summary>Camın kenarındaki kırılma: arkadaki görüntü kenar boyunca büyütülüp ters yöne kaydırılır.</summary>
+    public static Border Lens(ImageSource? behind, double radius)
+    {
+        var b = new Border { CornerRadius = new CornerRadius(radius), BorderThickness = new Thickness(Math.Min(7, radius * .5)), Opacity = .8, IsHitTestVisible = false };
+        if (behind != null) b.BorderBrush = new ImageBrush(behind) { Stretch = Stretch.Fill, RelativeTransform = new ScaleTransform(-1.05, -1.05, .5, .5), TileMode = TileMode.FlipXY };
+        return b;
+    }
+
+    /// <summary>Yuvarlak cam düğme (araç çubukları, Siri paneli).</summary>
+    public static Border Round(string glyph, double size, Brush ink, Brush back, Action click, string name)
+    {
+        var icon = Glyph.Make(glyph, size * .5, ink);
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        var b = new HitBorder { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = back, BorderBrush = Theme.Specular, BorderThickness = new Thickness(.8), Child = icon };
+        b.MouseEnter += (_, _) => b.Opacity = .82;
+        b.MouseLeave += (_, _) => b.Opacity = 1;
+        b.MouseLeftButtonDown += (_, e) => { b.Opacity = .6; e.Handled = true; };
+        System.Windows.Automation.AutomationProperties.SetName(b, name);
+        OnClick(b, () => { b.Opacity = 1; click(); });
+        return b;
     }
 
     /// <summary>macOS düğmesi.</summary>
@@ -132,7 +177,7 @@ internal static class Ui
         var hover = primary ? Theme.B(0xFF2B8CFF) : Theme.Dark ? Theme.B(0x46FFFFFF) : Theme.B(0xFFECECEE);
         var b = new HitBorder
         {
-            CornerRadius = new CornerRadius(6), Background = normal, MinWidth = minWidth, Height = 28, Padding = new Thickness(14, 0, 14, 0),
+            CornerRadius = new CornerRadius(14), Background = normal, MinWidth = minWidth, Height = 28, Padding = new Thickness(14, 0, 14, 0),
             BorderThickness = new Thickness(primary ? 0 : .8), BorderBrush = Theme.Hairline, SnapsToDevicePixels = true,
             Child = new TextBlock { Text = text, Foreground = primary ? Theme.White : Theme.Text, FontSize = 13, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
@@ -155,7 +200,7 @@ internal static class Ui
     ];
 
     /// <summary>Kırmızı-sarı-yeşil düğmeler; üzerine gelince simgeleri görünür.</summary>
-    public static StackPanel TrafficLights(Action? close, Action? minimize, Action? zoom, double size = 12, double gap = 8)
+    public static StackPanel TrafficLights(Action? close, Action? minimize, Action? zoom, double size = 14, double gap = 9)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
         var symbols = new List<ShapePath>();
@@ -217,6 +262,8 @@ internal sealed class MacSlider : Grid
     private readonly FrameworkElement _icon;
     private readonly double _min;
     private double _value;
+
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new HitPeer(this);
 
     public event Action<double>? Changed;
     public event Action? Released;

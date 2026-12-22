@@ -13,7 +13,7 @@ namespace MacMode.UI;
 /// <summary>macOS Sistem Ayarları görünümünde Mac Mode tercihleri. Değişiklikler anında uygulanır.</summary>
 internal sealed class SettingsWindow : MacWindow
 {
-    private const double Wide = 700, Tall = 500, Side = 190;
+    private const double Wide = 760, Tall = 560, Side = 206;
     private readonly Engine _engine;
     private readonly MonitorInfo _monitor;
     private readonly ScrollViewer _page = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
@@ -30,37 +30,42 @@ internal sealed class SettingsWindow : MacWindow
         Title = "Mac Mode Ayarları";
         Theme.Refresh(S.Appearance);
         _title = Ui.Text("", 15, Theme.Text, FontWeights.Bold);
-        _title.Margin = new Thickness(20, 14, 0, 8);
+        _title.Margin = new Thickness(22, 17, 0, 10);
         _apply.Tick += (_, _) => { _apply.Stop(); _engine.ApplySettings(shell: true); };
         Closed += (_, _) => { if (_apply.IsEnabled) { _apply.Stop(); _engine.SaveSettings(); } };
 
-        var side = new StackPanel { Margin = new Thickness(10, 44, 10, 10) };
+        var side = new StackPanel { Margin = new Thickness(10, 50, 10, 10) };
         void Tab(string name, uint color, string glyph, Func<UIElement> build)
         {
             var text = Ui.Text(name, 13, Theme.Text, FontWeights.Medium);
-            var icon = new Border { Width = 21, Height = 21, CornerRadius = new CornerRadius(5), Background = Theme.B(color), Margin = new Thickness(0, 0, 9, 0), Child = Glyph.Make(glyph, 14, Theme.White) };
-            var row = new HitBorder { Height = 31, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 0, 8, 0), Background = Brushes.Transparent, Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, text } } };
+            var icon = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), BorderBrush = Theme.B(0x59FFFFFF), BorderThickness = new Thickness(.8), Background = Theme.B(color), Margin = new Thickness(0, 0, 9, 0), Child = Glyph.Make(glyph, 14, Theme.White) };
+            var row = new HitBorder { Height = 33, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 0, 8, 0), Background = Brushes.Transparent, Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, text } } };
             System.Windows.Automation.AutomationProperties.SetName(row, name);
             var index = _tabs.Count;
             row.MouseLeftButtonDown += (_, e) => { e.Handled = true; Go(index); };
             _tabs.Add((row, text, name, build));
             side.Children.Add(row);
         }
-        Tab("Genel", 0xFF8E8E93, "control", General);
+        Tab("Genel", 0xFF8E8E93, "gear", General);
+        Tab("Görünüm", 0xFF1C1C1E, "paint", LookPage);
+        Tab("Menü Çubuğu", 0xFF0A7AFF, "menubar", BarPage);
+        Tab("Siri ve Spotlight", 0xFF7D4DFF, "siri", SiriPage);
         Tab("Duvar Kağıdı", 0xFF32ADE6, "sun", WallpaperPage);
-        Tab("Dock", 0xFF1C1C1E, "window", DockPage);
+        Tab("Dock", 0xFF1C1C1E, "dock", DockPage);
         Tab("Ses ve İmleç", 0xFFFF2D55, "speaker", SoundPage);
         Tab("Pencere ve Oyun", 0xFF5856D6, "play", WindowsPage);
-        Tab("Kısayollar", 0xFF636366, "lock", Shortcuts);
+        Tab("Kısayollar", 0xFF636366, "keyboard", Shortcuts);
         Tab("Mac Mode", 0xFF0A7AFF, "check", AppPage);
 
         var content = new DockPanel { Children = { _title, _page } };
         DockPanel.SetDock(_title, Dock.Top);
-        var sideBack = new Border { Width = Side, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(12, 0, 0, 12), Background = Theme.Dark ? Theme.B(0x14FFFFFF) : Theme.B(0x0D000000), BorderBrush = Theme.Hairline, BorderThickness = new Thickness(0, 0, .8, 0), Child = side };
-        content.Margin = new Thickness(Side, 0, 0, 6);
+        var sideBack = Sidebar(m, Side, side);
+        content.Margin = new Thickness(Side, 0, 0, 8);
         Build(m, new Grid { Children = { sideBack, content } }, Wide, lights: true, height: Tall);
         Go(0);
     }
+
+    public void Show(string page) { if (_tabs.FindIndex(t => t.Name == page) is var i and >= 0) Go(i); }
 
     private void Go(int i)
     {
@@ -94,7 +99,7 @@ internal sealed class SettingsWindow : MacWindow
             if (i > 0) p.Children.Add(new Border { Height = 1, Background = Theme.Hairline, Margin = new Thickness(12, 0, 12, 0), Opacity = .6 });
             p.Children.Add(rows[i]);
         }
-        return new Border { CornerRadius = new CornerRadius(9), Background = Theme.Card, BorderBrush = Theme.Hairline, BorderThickness = new Thickness(.8), Margin = new Thickness(0, 0, 0, 14), Child = p };
+        return new Border { CornerRadius = new CornerRadius(14), Background = Theme.Card, BorderBrush = Theme.Hairline, BorderThickness = new Thickness(.8), Margin = new Thickness(0, 0, 0, 14), Child = p };
     }
 
     private static Grid Row(string title, string? detail, FrameworkElement? control)
@@ -122,14 +127,14 @@ internal sealed class SettingsWindow : MacWindow
         for (var i = 0; i < names.Length; i++)
         {
             var n = i;
-            var b = new HitBorder { CornerRadius = new CornerRadius(5), Padding = new Thickness(11, 3, 11, 4), Child = Ui.Text(names[i], 12, Theme.Text) };
+            var b = new HitBorder { CornerRadius = new CornerRadius(11), Padding = new Thickness(12, 3, 12, 4), Child = Ui.Text(names[i], 12, Theme.Text) };
             System.Windows.Automation.AutomationProperties.SetName(b, names[i]);
             Ui.OnClick(b, () => { if (selected == n) return; selected = n; Paint(); changed(n); });
             parts.Add(b);
             panel.Children.Add(b);
         }
         Paint();
-        return new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(2), Background = Theme.Dark ? Theme.B(0x24FFFFFF) : Theme.B(0x14000000), Child = panel };
+        return new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(2), Background = Theme.Dark ? Theme.B(0x24FFFFFF) : Theme.B(0x14000000), Child = panel };
     }
 
     private MacSlider Slider(string glyph, double value, double min, double max, Action<double> set)
@@ -151,14 +156,6 @@ internal sealed class SettingsWindow : MacWindow
                 Row("Açılış animasyonu", "Apple logosu ve ilerleme çubuğu", Switch(S.BootAnimation, v => S.BootAnimation = v)),
                 Row("Açılış sesi", null, Switch(S.StartupChime, v => S.StartupChime = v)),
                 Row("Oturum açılınca başlat", "Windows açıldığında doğrudan Mac Mode'a geç", Ui.Toggle(Installer.AutoStart, on => Log.Try("Otomatik başlatma", () => Installer.SetAutoStart(on))))),
-            Group(Row("Görünüm", "Otomatik: Windows'un açık/koyu temasını izler", Segments(["Otomatik", "Açık", "Koyu"], (int)S.Appearance, i =>
-            {
-                S.Appearance = (Appearance)i;
-                _engine.ApplySettings(shell: true);
-                // Renkler pencere kurulurken okunur
-                CloseNow();
-                _engine.OpenSettings();
-            }))),
         };
         var screens = Monitors.All().Count;
         var apply = Ui.Button("Şimdi Yeniden Aç", _engine.Relaunch, primary: true);
@@ -176,29 +173,125 @@ internal sealed class SettingsWindow : MacWindow
         return Page([.. list]);
     }
 
+    private StackPanel LookPage()
+    {
+        var preview = new Grid { Height = 150, Margin = new Thickness(0, 0, 0, 14) };
+        void Preview()
+        {
+            Theme.Refresh(S.Appearance);
+            var m = _monitor.Bounds;
+            var area = new RECT(m.Left + m.Width / 8, m.Top + m.Height / 4, m.Right - m.Width / 8, m.Bottom - m.Height / 4);
+            var path = _engine.WallpaperImage;
+            var icons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6, 8, 6) };
+            foreach (var n in new[] { "finder", "launchpad", "siri", "photos", "music" }) icons.Children.Add(new Image { Source = IconService.Named(n), Width = 38, Height = 38, Margin = new Thickness(4, 0, 4, 0) });
+            var dock = Pane(22, icons, Theme.DockTint, .6, lift: false);
+            (dock.HorizontalAlignment, dock.VerticalAlignment, dock.Margin) = (HorizontalAlignment.Center, VerticalAlignment.Bottom, new Thickness(0, 0, 0, 12));
+            var text = new StackPanel { Margin = new Thickness(16, 9, 16, 10), Children = { Ui.Text("Liquid Glass", 13, Theme.Text, FontWeights.SemiBold), Ui.Text("Menüler ve paneller böyle görünür", 11.5, Theme.SubText) } };
+            var card = Pane(18, text, Theme.PanelTint, .08, lift: true);
+            (card.HorizontalAlignment, card.VerticalAlignment, card.Margin) = (HorizontalAlignment.Center, VerticalAlignment.Top, new Thickness(0, 14, 0, 0));
+            preview.Children.Clear();
+            preview.Children.Add(new Border { CornerRadius = new CornerRadius(14), Background = Photo(path) ?? Glass.ForRegion(_monitor, area) });
+            preview.Children.Add(card);
+            preview.Children.Add(dock);
+        }
+        Preview();
+        var slider = new MacSlider("paint", 22, accent: true) { Width = 230, Value = S.GlassTint };
+        slider.Changed += v => { S.GlassTint = Math.Round(v, 2); Preview(); _apply.Stop(); _apply.Start(); };
+        System.Windows.Automation.AutomationProperties.SetName(slider, "Liquid Glass");
+        var ends = new Grid { Width = 230, Children = { Ui.Text("Şeffaf", 10.5, Theme.SubText), new TextBlock { Text = "Renkli", FontSize = 10.5, Foreground = Theme.SubText, HorizontalAlignment = HorizontalAlignment.Right } } };
+        return Page(
+            Group(Row("Görünüm", "Otomatik: Windows'un açık/koyu temasını izler", Segments(["Otomatik", "Açık", "Koyu"], (int)S.Appearance, i =>
+            {
+                S.Appearance = (Appearance)i;
+                _engine.ApplySettings(shell: true);
+                // Renkler pencere kurulurken okunur
+                CloseNow();
+                _engine.OpenSettings("Görünüm");
+            }))),
+            preview,
+            Group(Row("Liquid Glass", "Camı ultra şeffaftan tamamen renkliye kadar ayarlayın", new StackPanel { Children = { slider, new Border { Height = 4 }, ends } })),
+            Hint("Dock, menüler, Kontrol Merkezi, Spotlight ve Siri paneli bu ayarı kullanır."));
+    }
+
+    /// <param name="y">Önizlemedeki dikey yeri (0-1); camın arkasında duvar kağıdının o bölümü görünür.</param>
+    private Grid Pane(double radius, UIElement child, Brush tint, double y, bool lift) => new()
+    {
+        Children =
+        {
+            new Border { CornerRadius = new CornerRadius(radius), Background = Glass.ForRegion(_monitor, Part(.28, .27 + .46 * y, .44, .16)) },
+            new Border { CornerRadius = new CornerRadius(radius), Background = !lift ? null : Theme.Dark ? Theme.B(0x6B000000) : Theme.B(0x8CFFFFFF) },
+            new Border { CornerRadius = new CornerRadius(radius), Background = tint, BorderBrush = Theme.Hairline, BorderThickness = new Thickness(.6) },
+            new Border { CornerRadius = new CornerRadius(radius - .6), Margin = new Thickness(.6), BorderBrush = Theme.Specular, BorderThickness = new Thickness(1.1) },
+            child,
+        },
+    };
+
+    private RECT Part(double x, double y, double w, double h)
+    {
+        var b = _monitor.Bounds;
+        return new RECT(b.Left + (int)(x * b.Width), b.Top + (int)(y * b.Height), b.Left + (int)((x + w) * b.Width), b.Top + (int)((y + h) * b.Height));
+    }
+
+    private string? _photoPath;
+    private Brush? _photo;
+
+    /// <summary>Önizlemenin arkasındaki keskin duvar kağıdı; bir kez okunur.</summary>
+    private Brush? Photo(string? path)
+    {
+        if (path == null) return null;
+        if (_photoPath == path) return _photo;
+        (_photoPath, _photo) = (path, Load(path, 700) is { } i ? new ImageBrush(i) { Stretch = Stretch.UniformToFill } : null);
+        return _photo;
+    }
+
+    private static BitmapImage? Load(string path, int width)
+    {
+        BitmapImage? img = null;
+        Log.Try("Küçük resim", () =>
+        {
+            using var fs = File.OpenRead(path);
+            var b = new BitmapImage();
+            b.BeginInit();
+            b.CacheOption = BitmapCacheOption.OnLoad;
+            b.DecodePixelWidth = width;
+            b.StreamSource = fs;
+            b.EndInit();
+            b.Freeze();
+            img = b;
+        });
+        return img;
+    }
+
+    private StackPanel BarPage() => Page(
+        Group(Row("Menü çubuğu arka planı", "Kapalıyken çubuk tümüyle saydamdır", Switch(S.MenuBarBackground, v => S.MenuBarBackground = v, shell: true))),
+        Group(
+            Row("Pil yüzdesi", "Pil simgesinin içinde gösterilir", Switch(S.BatteryPercent, v => S.BatteryPercent = v, shell: true)),
+            Row("Ses", null, Switch(S.MenuSound, v => S.MenuSound = v, shell: true)),
+            Row("Bluetooth", null, Switch(S.MenuBluetooth, v => S.MenuBluetooth = v, shell: true)),
+            Row("Spotlight", null, Switch(S.MenuSpotlight, v => S.MenuSpotlight = v, shell: true))),
+        Hint("Kapalı olanlara Kontrol Merkezi'nden ve klavyeden yine ulaşabilirsiniz."));
+
+    private StackPanel SiriPage() => Page(
+        Group(
+            Row("Siri", "Menü çubuğundaki Siri simgesinden ya da Spotlight'tan açılır", Ui.Button("Siri'yi Aç", () => _engine.OpenSiriApp(_monitor))),
+            Row("En iyi sonuç: Siri'ye Sor", "Spotlight'a soru ya da komut yazınca ilk sırada Siri gelir", Switch(S.SiriFirst, v => S.SiriFirst = v))),
+        Group(
+            Row("Görsel Zeka", "Ekranda bir alan seçin; metnini kopyalayın, çevirin ya da görselini arayın", Ui.Button("Alan Seç…", () => _engine.OpenVision(_monitor))),
+            Row("Sohbet geçmişi", "Yalnızca bu bilgisayarda durur", Ui.Button("Tümünü Sil…", () => AlertWindow.Ask(_monitor, "Tüm Siri sohbetleri silinsin mi?", "Sabitlenenler de silinir. Bu işlemi geri alamazsınız.", "Tümünü Sil", _engine.ClearSiri)))),
+        Hint("Apple'ın Siri AI modeli Windows'ta çalışmaz. Buradaki Siri komutları bilgisayarınızda anlayıp yapar; genel soruları siz seçerseniz Copilot'a ya da web'e gönderir. Dikte için Windows'un sesle yazması kullanılır."));
+
     private StackPanel WallpaperPage()
     {
         var wrap = new WrapPanel { Margin = new Thickness(8, 8, 8, 8) };
         void Thumb(string id, string name, string? path)
         {
             if (path == null) return;
-            ImageSource? img = null;
-            Log.Try("Küçük resim", () =>
-            {
-                var b = new BitmapImage();
-                b.BeginInit();
-                b.CacheOption = BitmapCacheOption.OnLoad;
-                b.DecodePixelWidth = 280;
-                b.UriSource = new Uri(path);
-                b.EndInit();
-                b.Freeze();
-                img = b;
-            });
+            var img = Load(path, 280);
             var on = S.Wallpaper == id;
-            var pic = new Border { Width = 132, Height = 82, CornerRadius = new CornerRadius(8), Background = img == null ? Theme.Card : new ImageBrush(img) { Stretch = Stretch.UniformToFill }, BorderBrush = on ? Theme.Accent : Theme.Hairline, BorderThickness = new Thickness(on ? 3 : .8) };
+            var pic = new Border { Width = 136, Height = 85, CornerRadius = new CornerRadius(11), Background = img == null ? Theme.Card : new ImageBrush(img) { Stretch = Stretch.UniformToFill }, BorderBrush = on ? Theme.Accent : Theme.Hairline, BorderThickness = new Thickness(on ? 3 : .8) };
             var label = Ui.Text(name, 11.5, on ? Theme.Text : Theme.SubText);
             label.HorizontalAlignment = HorizontalAlignment.Center;
-            label.MaxWidth = 130;
+            label.MaxWidth = 134;
             label.Margin = new Thickness(0, 4, 0, 0);
             var cell = new HitBorder { Margin = new Thickness(5), Background = Brushes.Transparent, Child = new StackPanel { Children = { pic, label } } };
             System.Windows.Automation.AutomationProperties.SetName(cell, name);
@@ -206,6 +299,10 @@ internal sealed class SettingsWindow : MacWindow
             Ui.OnClick(cell, () => Choose(id));
             wrap.Children.Add(cell);
         }
+        Thumb("AltinKapi", "Altın Kapı", Engine.WallpaperPath("AltinKapi"));
+        Thumb("AltinKapiGece", "Altın Kapı Gece", Engine.WallpaperPath("AltinKapiGece"));
+        Thumb("KopruGunBatimi", "Köprü Gün Batımı", Engine.WallpaperPath("KopruGunBatimi"));
+        Thumb("KopruGece", "Köprü Gece", Engine.WallpaperPath("KopruGece"));
         Thumb("Alacakaranlik", "Alacakaranlık", Engine.WallpaperPath("Alacakaranlik"));
         Thumb("MaviDalga", "Mavi Dalga", Engine.WallpaperPath("MaviDalga"));
         Thumb("SabahGolu", "Sabah Gölü", Engine.WallpaperPath("SabahGolu"));
