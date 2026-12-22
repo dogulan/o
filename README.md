@@ -2,7 +2,7 @@
 
 Windows 11'i tek tıkla macOS görünümüne geçiren, tek tıkla eski hâline döndüren yerel (native) uygulama.
 
-C# / .NET 8 / WPF ve belgelenmiş Win32 çağrılarıyla yazıldı. Electron, tarayıcı motoru, DLL enjeksiyonu, sistem dosyası yaması ya da yönetici hakkı yoktur.
+C# / .NET 10 / WPF ve belgelenmiş Win32 çağrılarıyla yazıldı. Electron, tarayıcı motoru, DLL enjeksiyonu, sistem dosyası yaması ya da yönetici hakkı yoktur.
 
 ## Kurulum
 
@@ -12,7 +12,7 @@ C# / .NET 8 / WPF ve belgelenmiş Win32 çağrılarıyla yazıldı. Electron, ta
 
 Dosya dijital olarak imzalı değildir. Windows SmartScreen uyarırsa **Ek bilgi → Yine de çalıştır** deyin.
 
-Kendiniz derlemek için (.NET 8 SDK gerekir):
+Kendiniz derlemek için (.NET 10 SDK gerekir):
 
 ```powershell
 dotnet publish src/MacMode -c Release -r win-x64 -o publish
@@ -79,7 +79,7 @@ Tercihler: Apple menüsü → **Mac Mode Ayarları…**
 - **Windows Spotlight ve slayt gösterisi** duvar kağıtları geri yüklenir, ama o an gösterilen resim farklı olabilir.
 - **Yönetici olarak çalışan pencereler** Mac Mode tarafından kapatılamaz ya da küçültülemez (Windows güvenlik kuralı).
 - Alt+Space başka bir uygulamadaysa (ör. PowerToys Run) Spotlight **Ctrl+Alt+Space** ile açılır.
-- .NET 8'in Microsoft desteği Kasım 2026'da bitti. Yeni sürüme geçiş, `MacMode.csproj` içindeki `TargetFramework` satırını değiştirmektir.
+- .NET 10 (LTS) kullanılır; Microsoft desteği Kasım 2028'e kadar sürer.
 
 ## Kaldırmak
 
