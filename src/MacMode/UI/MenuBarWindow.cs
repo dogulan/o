@@ -135,7 +135,11 @@ internal sealed class MenuBarWindow : ShellWindow
 
     public void RefreshClock() => _clock.Text = DateTime.Now.ToString("d MMM ddd  HH:mm", Tr);
 
-    public void RefreshApp() => _appName.Text = _engine.ActiveAppName;
+    public void RefreshApp()
+    {
+        _appName.Text = _engine.ActiveAppName;
+        if (_appName.Parent is { } item) System.Windows.Automation.AutomationProperties.SetName(item, _engine.ActiveAppName + " menüsü");
+    }
 
     public void RefreshStatus()
     {

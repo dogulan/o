@@ -107,6 +107,7 @@ internal sealed class Engine
         }
         if (_stopping) return;
         Tracker.Sync(); // açılış ekranı odağı bıraktı: öndeki uygulamayı bul
+        OnActiveChanged();
         MeasureWindows();
         TrimSoon();
         Program.Ready.Set();
@@ -162,7 +163,7 @@ internal sealed class Engine
             StartClock();
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
             RegisterSpotlight();
-            OnActiveMoved();
+            OnActiveChanged(); // izleyici, olay bağlanmadan önce bulduğu pencereyi bildirmez
         });
     }
 

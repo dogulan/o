@@ -38,6 +38,8 @@ public static class V {
   // Sürecin görünen ve alanı olan pencere sayısı
   public static int Visible(uint pid) { int n = 0; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); R r; if (p == pid && IsWindowVisible(h) && GetWindowRect(h, out r) && r.r - r.l > 40 && r.b - r.t > 10) n++; return true; }, IntPtr.Zero); return n; }
   [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h);
+  // İki görüntü arasında gözle ayırt edilir biçimde farklı piksellerin yüzdesi (BGRA)
+  public static double Diff(byte[] a, byte[] b) { int n = 0; for (int i = 0; i < a.Length; i += 4) if (Math.Abs(a[i]-b[i]) > 24 || Math.Abs(a[i+1]-b[i+1]) > 24 || Math.Abs(a[i+2]-b[i+2]) > 24) n++; return 400.0 * n / a.Length; }
   public static string Wallpaper() { var s = new StringBuilder(1024); SystemParametersInfo(0x73, 1024, s, 0); return s.ToString(); }
   public static int BarState() { var d = new ABD(); d.cb = Marshal.SizeOf(d); return (int)SHAppBarMessage(4, ref d); }
   public static void Emergency() { byte[] k = {0x11,0x10,0x12,0x57}; foreach (var x in k) keybd_event(x,0,0,UIntPtr.Zero); Array.Reverse(k); foreach (var x in k) keybd_event(x,0,2,UIntPtr.Zero); }
@@ -86,8 +88,16 @@ function Shot([string]$Name) {
   }
   $g.Dispose(); $bmp.Dispose()
 }
+# Ekranın görev çubuğu üstünde kalan bölümü (saat değiştiği için çubuk karşılaştırılmaz)
+function Pixels {
+  $h = $SH - 60; $bmp = [System.Drawing.Bitmap]::new($SW, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppRgb)
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $g.Dispose()
+  $d = $bmp.LockBits([System.Drawing.Rectangle]::new(0, 0, $SW, $h), "ReadOnly", $bmp.PixelFormat)
+  $a = [byte[]]::new($d.Stride * $h); [System.Runtime.InteropServices.Marshal]::Copy($d.Scan0, $a, 0, $a.Length); $bmp.UnlockBits($d); $bmp.Dispose()
+  , $a
+}
 function Ram([string]$When) {
-  $all = Get-Process MacMode; $all.Refresh()
+  $all = @(Get-Process MacMode | Sort-Object { $_.Id -ne $script:Main.Id }) # önce ana süreç, sonra bekçi
   Write-Host ("  Bellek ({0}): {1}" -f $When, (($all | ForEach-Object { "{0:N0} MB (özel {1:N0})" -f ($_.WorkingSet64/1MB), ($_.PrivateMemorySize64/1MB) }) -join " + bekçi "))
 }
 # Mac Mode pencerelerinde adı verilen düğmenin ekrandaki ortası (erişilebilirlik ağacından)
@@ -104,6 +114,13 @@ function Find-Ui([string]$Name) {
 # Fareyi boş alana çekip Dock'un küçülmesini bekler; büyümüş Dock'ta ikon yerleri fareyle birlikte kayar
 function Find-Dock([string]$Name) { [V]::Move([int]($SW/2), 300); Start-Sleep -Milliseconds 700; Find-Ui $Name }
 function Click-Ui([string]$Name) { $p = Find-Ui $Name; [V]::Click($p[0], $p[1]) }
+# Menü çubuğunda (ekranın en üstü) bu adda bir öğe var mı?
+function Bar-Has([string]$Name) {
+  $A = [System.Windows.Automation.AutomationElement]
+  $c = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $script:Main.Id), [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, $Name))
+  foreach ($e in $A::RootElement.FindAll("Descendants", $c)) { $r = $e.Current.BoundingRectangle; if ($r.Width -gt 0 -and $r.Bottom -le 40) { return $true } }
+  $false
+}
 function Mac { Get-Process MacMode -EA 0 }
 function Start-Mac([string[]]$A = @("--start")) {
   $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -119,7 +136,11 @@ function Start-Mac([string[]]$A = @("--start")) {
 }
 function Wait-Gone { $sw = [Diagnostics.Stopwatch]::StartNew(); while ((Mac) -and $sw.Elapsed.TotalSeconds -lt 8) { Start-Sleep -Milliseconds 10 }; $sw.ElapsedMilliseconds }
 function Compare-Restored([string]$How) {
-  Start-Sleep -Milliseconds 1200
+  # Kayıtlı değerler yetmez: kullanıcının gördüğü masaüstü (resim, simge ve pencere yerleri) de aynı olmalı
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  do { $diff = [V]::Diff($script:BeforePixels, (Pixels)); $at = $sw.ElapsedMilliseconds; if ($diff -ge 0.3) { Start-Sleep -Milliseconds 100 } } while ($diff -ge 0.3 -and $at -lt 10000)
+  Check "$How → ekran ilk hâliyle aynı" ($diff -lt 0.3) ("%{0:N2} fark, {1} ms sonra" -f $diff, $at); Shot "son-$How"
+  if ($at -lt 1200) { Start-Sleep -Milliseconds (1200 - $at) }
   $now = State
   foreach ($k in $script:Before.Keys) { Check "$How → $k geri geldi" ("$($now[$k])" -eq "$($script:Before[$k])") "($($script:Before[$k]) / $($now[$k]))" }
 }
@@ -130,7 +151,8 @@ try {
   Set-Service WSearch -StartupType Manual -EA 0; Start-Service WSearch -EA 0; Write-Host "Windows Search hizmeti: $((Get-Service WSearch -EA 0).Status)"
   $probe = Start-Process notepad -PassThru; Start-Sleep 3
   $probeWnd = (Get-Process notepad -EA 0 | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
-  [void][V]::MoveWindow($probeWnd, 60, 0, 620, 420, $true); Start-Sleep 1
+  [void][V]::MoveWindow($probeWnd, 60, 0, 620, 420, $true); [void][V]::SetForegroundWindow($probeWnd); Start-Sleep 2
+  $script:BeforePixels = Pixels
   $script:Before = State
   Write-Host "Başlangıç:"; $Before | Format-Table -Auto | Out-String | Write-Host
   Shot "0-once"
@@ -138,6 +160,7 @@ try {
   Write-Host "1) Açılış"
   $ms = Start-Mac; Start-Sleep 2; $on = State; Shot "1-mac-mode"
   Check "Açılış" $true "$ms ms"
+  Check "Menü çubuğunda etkin uygulama yazıyor" (Bar-Has "Notlar menüsü")
   Check "Görev çubuğu gizli" (-not $on.TaskbarVisible)
   Check "Duvar kağıdı uygulandı" ($on.Wallpaper -like "*MacMode*") $on.Wallpaper
   Check "İmleç uygulandı" ($on.Cursor -ne $Before.Cursor) "$($Before.Cursor) -> $($on.Cursor)"
@@ -195,6 +218,7 @@ try {
   $keep -replace '"Monitors": "All"', '"Monitors": "Primary"' | Set-Content $file
   [void](Start-Mac @("--start", "--no-boot")); Start-Sleep 3; $on = State; Shot "4-ana-ekran-kipi"
   Check "Görev çubuğu gizli" (-not $on.TaskbarVisible)
+  Check "Menü çubuğunda etkin uygulama yazıyor (animasyonsuz)" (Bar-Has "Notlar menüsü")
   Check "Çalışma alanı ayarlandı" ($on.WorkArea -like "{X=0,Y=28,*Height=$($SH - 28 - 76)}") $on.WorkArea
   Start-Process $Exe; $t = Wait-Gone # ikinci çift tık = Windows'a dön
   Check "İkinci çift tık kapattı" ($t -lt 3000) "$t ms"; Compare-Restored "Ana ekran"; Set-Content $file $keep
