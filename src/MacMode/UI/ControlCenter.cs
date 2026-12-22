@@ -92,8 +92,8 @@ internal sealed class ControlCenter : Popover
     private void ToggleDark()
     {
         _engine.Settings.Appearance = Theme.Dark ? Appearance.Light : Appearance.Dark;
-        _engine.SaveSettings();
         CloseCurrent();
+        _engine.ApplySettings(shell: true);
     }
 
     private FrameworkElement Radio(string title, Func<FrameworkElement> icon, Func<bool> on, Func<string> sub, Action click, Func<string>? dynamicTitle = null)

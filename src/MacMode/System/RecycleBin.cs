@@ -61,7 +61,7 @@ internal sealed class RecycleBin : IDisposable
         var from = string.Join('\0', files) + "\0\0";
         Task.Run(() => Log.Try("Çöpe taşı", () =>
         {
-            var op = new Native.SHFILEOPSTRUCT { wFunc = 3, pFrom = from, fFlags = 0x40 | 0x10 }; // FO_DELETE, ALLOWUNDO | NOCONFIRMATION
+            var op = new Native.SHFILEOPSTRUCT { wFunc = 3, pFrom = from, fFlags = 0x40 | 0x10 | 0x4000 }; // FO_DELETE; ALLOWUNDO | NOCONFIRMATION | WANTNUKEWARNING (çöpe sığmayan dosya sessizce silinmesin)
             _ = Native.SHFileOperation(ref op);
             _source.Dispatcher.BeginInvoke(Refresh);
         }));
