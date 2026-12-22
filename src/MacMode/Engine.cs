@@ -39,6 +39,7 @@ internal sealed class Engine
     private SettingsWindow? _settingsWindow;
     private string? _spotlightHotkey;
     private RECT? _workArea;
+    private DateTime _workAreaSet;
 
     public Engine(Settings settings)
     {
@@ -50,7 +51,7 @@ internal sealed class Engine
     /// <summary>Mac Mode'un kapladığı ekranlar.</summary>
     private List<MonitorInfo> Screens => PrimaryOnly ? [Monitors.Primary()] : Monitors.All();
 
-    private bool PrimaryOnly => Settings.Monitors == MonitorMode.Primary && Monitors.All().Count > 1;
+    private bool PrimaryOnly => Settings.Monitors == MonitorMode.Primary;
 
     public async Task StartAsync(bool boot)
     {
@@ -217,6 +218,7 @@ internal sealed class Engine
         {
             var bar = new MenuBarWindow(m, this);
             bar.ExplorerRestarted += OnExplorerRestarted;
+            bar.WorkAreaChanged += KeepWorkArea;
             bar.AppBarMoved += () => _reserved.ForEach(r => r.Reposition());
             _bars.Add(bar);
             Reserve(bar.Hwnd, 1, m, m.Px(MenuBarWindow.BarHeight));
@@ -242,6 +244,14 @@ internal sealed class Engine
         var r = _workArea.Value;
         if (edge == 1) r.Top = m.Bounds.Top + size; else r.Bottom = m.Bounds.Bottom - size;
         _workArea = r;
+        Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref r, 2);
+    }
+
+    /// <summary>Yalnızca ana ekran kipi: Explorer çalışma alanını kendi görev çubuğuna göre geri aldıysa yeniden ayarlar.</summary>
+    private void KeepWorkArea()
+    {
+        if (_workArea is not { } r || _stopping || Monitors.Primary().Work.SameAs(r) || (DateTime.UtcNow - _workAreaSet).TotalSeconds < 2) return;
+        _workAreaSet = DateTime.UtcNow; // Explorer ile çekişmeye girme
         Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref r, 2);
     }
 
@@ -476,7 +486,10 @@ internal sealed class Engine
     public void RequestExit(string reason) => _emergency.Request(reason);
 
     /// <summary>Windows'a döner ve süreci kapatır. Birden çok kez çağrılabilir.</summary>
-    public void Stop()
+    public void Stop() => Stop(null);
+
+    /// <param name="message">Windows geri geldikten sonra kullanıcıya gösterilecek hata.</param>
+    public void Stop(string? message)
     {
         if (_stopping) return;
         _stopping = true;
@@ -492,6 +505,7 @@ internal sealed class Engine
         restore.Join();
         Log.Info($"Kapandı ({sw.ElapsedMilliseconds} ms, arayüz {ui} ms)");
         _emergency.MarkExited();
+        if (message != null) MessageBox.Show(message, "Mac Mode", MessageBoxButton.OK, MessageBoxImage.Warning);
         // Her şey geri yüklendi ve kaydedildi: çalışma zamanının kapanış beklemelerini atla, bellek anında boşalsın.
         Native.TerminateProcess(Native.GetCurrentProcess(), 0);
     }

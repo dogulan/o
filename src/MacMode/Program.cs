@@ -73,8 +73,7 @@ internal static class Program
             catch (Exception e)
             {
                 Log.Error("Başlatma", e);
-                engine.Stop();
-                MessageBox.Show("Mac Mode başlatılamadı ve Windows geri yüklendi.\n\nAyrıntı: " + AppPaths.LogFile, "Mac Mode", MessageBoxButton.OK, MessageBoxImage.Warning);
+                engine.Stop("Mac Mode başlatılamadı ve Windows geri yüklendi.\n\nAyrıntı: " + AppPaths.LogFile);
             }
         };
         return app.Run();

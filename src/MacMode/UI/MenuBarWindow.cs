@@ -30,6 +30,7 @@ internal sealed class MenuBarWindow : ShellWindow
     /// <summary>Explorer yeniden başladı ya da bir AppBar bildirimi geldi.</summary>
     public event Action? ExplorerRestarted;
     public event Action? AppBarMoved;
+    public event Action? WorkAreaChanged;
 
     public MenuBarWindow(MonitorInfo m, Engine engine) : base(activatable: false, perPixelAlpha: true)
     {
@@ -311,6 +312,7 @@ internal sealed class MenuBarWindow : ShellWindow
     protected override IntPtr OnMessage(uint msg, IntPtr w, IntPtr l, ref bool handled)
     {
         if (msg == TaskbarCreated) ExplorerRestarted?.Invoke();
+        else if (msg == Native.WM_SETTINGCHANGE && (uint)w == Native.SPI_SETWORKAREA) WorkAreaChanged?.Invoke();
         else if (msg == AppBar.CallbackMessage && w == 1) AppBarMoved?.Invoke(); // ABN_POSCHANGED
         return IntPtr.Zero;
     }

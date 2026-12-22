@@ -9,7 +9,7 @@ $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Shots | Out-Null
 $Shots = (Resolve-Path $Shots).Path
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
-Add-Type -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives, System.Runtime.InteropServices, System.Collections @"
+Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class V {
   [StructLayout(LayoutKind.Sequential)] public struct ABD { public int cb; public IntPtr h; public uint m, e; public int l,t,r,b; public IntPtr p; }
@@ -31,14 +31,7 @@ public static class V {
   public static void Right(int x, int y) { Move(x, y); System.Threading.Thread.Sleep(120); mouse_event(8,0,0,0,UIntPtr.Zero); mouse_event(16,0,0,0,UIntPtr.Zero); }
   [DllImport("user32")] static extern IntPtr LoadCursor(IntPtr h, int id);
   [DllImport("user32")] static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr i, int w, int h, uint s, IntPtr b, uint f);
-  // Ok imlecinin görüntü özeti: imleç gerçekten değişti mi, gerçekten geri geldi mi?
-  public static string Cursor() {
-    using (var b = new System.Drawing.Bitmap(64, 64)) {
-      using (var g = System.Drawing.Graphics.FromImage(b)) { g.Clear(System.Drawing.Color.Gray); var dc = g.GetHdc(); DrawIconEx(dc, 0, 0, LoadCursor(IntPtr.Zero, 32512), 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); }
-      uint x = 17; for (int i = 0; i < 4096; i++) x = x * 31 + (uint)b.GetPixel(i % 64, i / 64).ToArgb();
-      return x.ToString("x8");
-    }
-  }
+  public static void DrawArrow(IntPtr dc) { DrawIconEx(dc, 0, 0, LoadCursor(IntPtr.Zero, 32512), 0, 0, 0, IntPtr.Zero, 3); }
   delegate bool EP(IntPtr h, IntPtr l);
   [DllImport("user32")] static extern bool EnumWindows(EP p, IntPtr l);
   [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -55,13 +48,21 @@ $Session = "$env:LOCALAPPDATA\MacMode\session.json"; $LogFile = "$env:LOCALAPPDA
 $script:Failed = 0
 $SW = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width; $SH = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
 
+# Ok imlecinin görüntü özeti: imleç gerçekten değişti mi, gerçekten geri geldi mi?
+function Cursor-Hash {
+  $b = [System.Drawing.Bitmap]::new(64, 64); $g = [System.Drawing.Graphics]::FromImage($b); $g.Clear([System.Drawing.Color]::Gray)
+  $dc = $g.GetHdc(); [V]::DrawArrow($dc); $g.ReleaseHdc($dc); $g.Dispose()
+  $ms = [IO.MemoryStream]::new(); $b.Save($ms, [System.Drawing.Imaging.ImageFormat]::Bmp); $b.Dispose()
+  [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($ms.ToArray())).Substring(0, 12)
+}
+
 function State {
   [ordered]@{
     TaskbarVisible = [V]::IsWindowVisible([V]::FindWindow("Shell_TrayWnd", $null))
     TaskbarState   = [V]::BarState()
     Wallpaper      = [V]::Wallpaper()
     WorkArea       = [string][System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-    Cursor         = [V]::Cursor()
+    Cursor         = Cursor-Hash
     NotifySound    = (Get-Item "HKCU:\AppEvents\Schemes\Apps\.Default\Notification.Default\.Current" -EA 0)?.GetValue("")
     RunOnce        = [bool](Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce" -EA 0).MacModeRestore
     Session        = Test-Path $Session
@@ -179,6 +180,15 @@ try {
   Write-Host "3) Görev Yöneticisi'nden zorla sonlandırma"
   [void](Start-Mac @("--no-boot")); Stop-Process -Id $Main.Id -Force; $t = Wait-Gone
   Check "Bekçi devraldı" ($t -lt 6000) "$t ms"; Compare-Restored "Çökme"
+
+  Write-Host "4) Yalnızca ana ekran kipi"
+  $file = "$env:LOCALAPPDATA\MacMode\settings.json"; $keep = Get-Content $file -Raw
+  $keep -replace '"Monitors": "All"', '"Monitors": "Primary"' | Set-Content $file
+  [void](Start-Mac @("--start", "--no-boot")); Start-Sleep 3; $on = State; Shot "4-ana-ekran-kipi"
+  Check "Görev çubuğu gizli" (-not $on.TaskbarVisible)
+  Check "Çalışma alanı ayarlandı" ($on.WorkArea -like "{X=0,Y=28,*") $on.WorkArea
+  Start-Process $Exe; $t = Wait-Gone # ikinci çift tık = Windows'a dön
+  Check "İkinci çift tık kapattı" ($t -lt 3000) "$t ms"; Compare-Restored "Ana ekran"; Set-Content $file $keep
 }
 catch { $script:Failed++; Write-Host "::error::$_" }
 finally {
