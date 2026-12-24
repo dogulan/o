@@ -79,7 +79,7 @@ Tercihler: Apple menüsü → **Mac Mode Ayarları…**
 1. Bir şey değiştirilmeden **önce** özgün durum `%LOCALAPPDATA%\MacMode\session.json` dosyasına yazılır: görev çubuğu, duvar kağıdı, ses şeması ve pencere konumları.
 2. İmleçler yalnızca oturum için değişir. Kayıt defterindeki imleç şemasına hiç dokunulmaz.
 3. Küçük bir bekçi süreç ana uygulamayı izler. Uygulama çökerse ya da Görev Yöneticisi'nden kapatılırsa Windows'u o geri getirir.
-4. Elektrik kesilirse sonraki oturum açılışında tek seferlik (`RunOnce`) geri yükleme çalışır.
+4. Elektrik kesilirse sonraki oturum açılışında tek seferlik (`RunOnce`) geri yükleme çalışır. Mac Mode o sırada açıksa hiçbir şeye dokunmaz.
 
 Win, Alt+Tab, Win+Tab ve ses tuşları bir klavye kancasıyla yakalanır. Kanca Mac Mode'un kendi sürecinde çalışır, basılan tuşları kaydetmez, süreç kapanınca kendiliğinden yok olur ve tam ekran oyunda kaldırılır. Ayarlar → Pencere ve Oyun bölümünden her biri kapatılabilir.
 
@@ -101,6 +101,7 @@ Apple'ın Siri AI modeli yalnızca Apple aygıtlarında çalışır; Windows'a g
 - **Mac pencere düğmeleri bir örtüdür.** Uygulamanın penceresi değiştirilmez; düğmelerin üstüne başlığın rengiyle boyanmış küçük bir katman konur. Sıradan başlık çubuğunda düğmeler solda, başlık ortadadır. Chrome, Gezgin, VS Code gibi solunda sekme ya da menü olan uygulamalarda düğmeler sağda, Windows düğmelerinin yerindedir.
 - **Düğmelerini gizli çizen uygulamalar** (kendi düğmelerini Windows'a bildirmeyenler) kendi düğmeleriyle kalır.
 - **Yönetici olarak çalışan pencereler** (Görev Yöneticisi gibi) kendi düğmelerini korur, öndeyken Win/Alt+Tab da Windows'unkini açar. Windows güvenlik kuralı sıradan uygulamaların bunlara komut göndermesini engeller.
+- **Bir ekranda oyun açıkken** öteki ekrandaki pencerelerde geçici olarak Windows düğmeleri görünür. Oyun sırasında işlemci harcanmasın diye Mac düğmeleri kapatılır, oyun bitince geri gelir.
 - **Pencere animasyonları**, Windows'ta "Animasyon efektleri" kapalıysa oynatılmaz.
 - **Cam efekti anlık görüntüdür.** Boşta GPU harcamamak için sürekli yeniden hesaplanmaz.
 - **Dosya/Düzenle/Görünüm menüleri** uygulamanın kendi menüsünü okumaz. Ctrl+C, Ctrl+S gibi yaygın kısayolları gönderir.
@@ -125,6 +126,6 @@ tests/                Birim testleri: dotnet test tests/MacMode.Tests
 tools/verify.ps1      Gerçek Windows masaüstünde uçtan uca doğrulama
 ```
 
-Her gönderimde GitHub Actions uygulamayı derler, gerçek Windows Server 2025 ve Windows 11 masaüstlerinde açar, kapatır, zorla sonlandırır ve özgün durumun geri geldiğini karşılaştırır.
+Her gönderimde GitHub Actions uygulamayı derler, gerçek Windows Server 2025 ve Windows 11 masaüstlerinde açar, kapatır, zorla sonlandırır ve özgün durumun geri geldiğini karşılaştırır. Ayrı bir iş (`.github/ekranlar`) sanal ikinci ekranla çift monitörü ve gerçek bir Direct3D tam ekran programıyla oyun kipini dener. Pil, Wi-Fi, Bluetooth ve ekran parlaklığı bu makinelerde olmadığından otomatik denenmez.
 
 Lisanslar: Inter (SIL OFL 1.1, `src/MacMode/Assets/Fonts/OFL.txt`), Apple logosu yolu Simple Icons (CC0). Apple, macOS ve Finder, Apple Inc. ticari markalarıdır; bu proje Apple ile bağlantılı değildir.
