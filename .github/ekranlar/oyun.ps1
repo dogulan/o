@@ -7,6 +7,7 @@ public static class Oyun {
   [StructLayout(LayoutKind.Sequential)] struct SCD { public int W, H, RN, RD, Fmt, Scan, Scl, SC, SQ, Usage, Count; public IntPtr Wnd; public int Windowed, Effect, Flags; }
   [DllImport("d3d11")] static extern int D3D11CreateDeviceAndSwapChain(IntPtr a, int type, IntPtr sw, int flags, IntPtr lv, int n, int sdk, ref SCD d, out IntPtr sc, out IntPtr dev, out int got, out IntPtr ctx);
   [DllImport("user32")] static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+  [DllImport("kernel32")] static extern void Sleep(int ms);
   [DllImport("shell32")] static extern int SHQueryUserNotificationState(out int s);
   delegate int PresentF(IntPtr t, int sync, int f); delegate int GetBufferF(IntPtr t, int i, ref Guid g, out IntPtr o); delegate int SetFsF(IntPtr t, int on, IntPtr o);
   delegate int ResizeF(IntPtr t, int n, int w, int h, int f, int fl); delegate int RtvF(IntPtr t, IntPtr r, IntPtr d, out IntPtr v); delegate void ClearF(IntPtr t, IntPtr v, float[] c);
@@ -23,7 +24,7 @@ public static class Oyun {
     if (hr < 0) { System.IO.File.WriteAllText(path, "Direct3D açılamadı 0x" + hr.ToString("X")); return; }
     // Windows özel tam ekrana yalnızca öndeki pencereyi alır: öne gelene dek dene
     int fs = -1; var wait = System.Diagnostics.Stopwatch.StartNew();
-    while (wait.Elapsed.TotalSeconds < 6 && (fs = M<SetFsF>(sc, 10)(sc, 1, IntPtr.Zero)) != 0) { Application.DoEvents(); System.Threading.Thread.Sleep(100); }
+    while (wait.Elapsed.TotalSeconds < 6 && (fs = M<SetFsF>(sc, 10)(sc, 1, IntPtr.Zero)) != 0) { Application.DoEvents(); Sleep(100); }
     M<ResizeF>(sc, 13)(sc, 1, s.Width, s.Height, 28, 0);
     var g = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); IntPtr tex, rtv;
     M<GetBufferF>(sc, 9)(sc, 0, ref g, out tex); M<RtvF>(dev, 9)(dev, tex, IntPtr.Zero, out rtv); 
