@@ -237,7 +237,7 @@ try {
   Check "Duvar kağıdı uygulandı" ($on.Wallpaper -like "*MacMode*") $on.Wallpaper
   Check "İmleç uygulandı" ($on.Cursor -ne $Before.Cursor) "$($Before.Cursor) -> $($on.Cursor)"
   Check "Bildirim sesi uygulandı" ($on.NotifySound -like "*notification.wav") $on.NotifySound
-  Check "Geri alma kaydı yazılmış" ($on.Session -and $on.RunOnce)
+  Check "Geri alma kaydı yazılmış" $on.Session
   Start-Sleep 6
   $proc = Get-Process -Id $Main.Id; $p = $proc; $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p.Refresh()
   $cpu = ($p.TotalProcessorTime.TotalMilliseconds - $c0) / 50 / [Environment]::ProcessorCount
@@ -347,6 +347,7 @@ try {
   Write-Host "1bc) Açıkken gelen geri yükleme isteği"
   Start-Process $Exe "--restore" -Wait; Start-Sleep 1; $on = State
   Check "Açık Mac Mode bozulmadı" ($on.Wallpaper -like "*MacMode*" -and -not $on.TaskbarVisible -and $on.Session -and $on.Cursor -ne $Before.Cursor)
+  Check "Oturum açılışı kaydı yerinde" $on.RunOnce # Windows oturum açılışında tüketmiş olsa bile dakika başında yeniden yazılır
 
   Write-Host "1c) Oyun kipi"
   $seen = [V]::Visible($Main.Id)

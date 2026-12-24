@@ -56,7 +56,11 @@ jobs:
       - name: Windows 11'de doğrula
         shell: pwsh
         env: { LOG_SHOTS: 1 }
-        run: ./tools/verify.ps1 -Exe publish/MacMode.exe -Shots shots
+        run: |
+          # Test makinesi sürekli "WSL kurulsun mu?" penceresi açıyor; deneme pencerelerini örtmesin
+          $wsl = Start-Process pwsh '-NoProfile -Command "while (1) { Get-Process wsl -EA 0 | Stop-Process -Force -EA 0; Start-Sleep 1 }"' -WindowStyle Hidden -PassThru
+          Start-Sleep 5
+          try { ./tools/verify.ps1 -Exe publish/MacMode.exe -Shots shots } finally { Stop-Process -Id $wsl.Id -Force -EA 0 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: ekran-goruntuleri-windows-11, path: shots, if-no-files-found: ignore }
