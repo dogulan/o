@@ -183,8 +183,9 @@ function Notes { @([V]::Apps() | Where-Object { [V]::Class($_) -eq "Notepad" }) 
 function New-Note([string]$File) {
   $old = Notes; if ($File) { Start-Process notepad "`"$File`"" } else { Start-Process notepad }
   # Yeni kurulmuş Windows 11'de ilk açılış yarım dakika sürebilir
-  [void](Wait-For { @(Notes | Where-Object { $_ -notin $old }).Count -gt 0 } 45000); Start-Sleep 2
+  [void](Wait-For { @(Notes | Where-Object { $_ -notin $old -or ($File -and [V]::Text($_) -like "*$([IO.Path]::GetFileNameWithoutExtension($File))*") }).Count -gt 0 } 45000); Start-Sleep 2
   $w = Notes | Where-Object { $_ -notin $old } | Select-Object -First 1
+  if (-not $w) { $w = Notes | Where-Object { $File -and [V]::Text($_) -like "*$([IO.Path]::GetFileNameWithoutExtension($File))*" } | Select-Object -First 1; $script:NoteTab = [bool]$w } else { $script:NoteTab = $false } # Windows 11: açık pencerede yeni sekme
   if (-not $w) { Shot "not-defteri-yok"; throw "Not Defteri penceresi açılamadı" }
   $w
 }
@@ -271,7 +272,7 @@ try {
   $h = if (Test-Path $history) { Get-Content $history -Raw } else { "" }
   Check "Siri yanıtladı" ($h -match "Saat \d\d:\d\d" -and $h -match '"45"') $(if ($h.Length -lt 60) { $h })
   Siri-Ask "koyu moda gec"; Start-Sleep 1; Shot "siri-3-koyu"; Click-Ui "Kontrol Merkezi"; Start-Sleep 1; Shot "siri-4-koyu-kontrol-merkezi"; [V]::Keys(0x1B); Start-Sleep 1
-  Click-Ui "Siri uygulamasında aç"; Start-Sleep 2; Shot "siri-5-uygulama"; Siri-Ask "acik moda gec"; Start-Sleep 1; Shot "siri-6-uygulama-acik"; Siri-Ask "not defterini ac"; Start-Sleep 2; Shot "siri-7-uygulama-acti"
+  Click-Ui "Siri uygulamasında aç"; Start-Sleep 2; Shot "siri-5-uygulama"; Siri-Ask "acik moda gec"; Start-Sleep 1; Shot "siri-6-uygulama-acik"; $open = @(Notes).Count; Siri-Ask "not defterini ac"; Check "Siri Not Defteri'ni açtı" (Wait-For { @(Notes).Count -gt $open } 15000); Start-Sleep 2; Shot "siri-7-uygulama-acti"
   $sw7 = [V]::Find("Siri", $Main.Id); if ($sw7 -ne 0) { [void][V]::Front($sw7); [V]::Keys(0x1B); Start-Sleep 1 }
   Check "Siri penceresi kapandı" ([V]::Find("Siri", $Main.Id) -eq 0)
   [V]::Keys(0x12, 0x20); Start-Sleep 1; Shot "spotlight-1-bos"; Type-Text "bugun gunlerden ne"; Shot "spotlight-2-siriye-sor"; [V]::Keys(0x0D); Start-Sleep 2; Shot "spotlight-3-siri-yaniti"
@@ -282,7 +283,7 @@ try {
   Click-Ui "Metni Kopyala"; Start-Sleep 1; Shot "gorsel-zeka-2-bildirim"; $clip = Get-Clipboard -Raw
   if ($clip -eq "bos") { Write-Host "  [BİLGİ] Bu Windows'ta metin tanıma dili yok ya da metin okunamadı" } else { Check "Görsel Zeka ekrandaki metni okudu" ($clip -match "Golden") $clip }
   if ([V]::Find("Görsel Zeka", $Main.Id) -ne 0) { [V]::Keys(0x1B); Start-Sleep 1 }; Check "Görsel Zeka kapandı" ([V]::Find("Görsel Zeka", $Main.Id) -eq 0)
-  [V]::Close($nw); Start-Sleep 1
+  if ($NoteTab) { [void][V]::Front($nw); [V]::Keys(0x11, 0x57); Start-Sleep 1; if ($nw -eq $probeWnd) { [void][V]::MoveWindow($nw, 60, 28, 620, 420, $true) } } else { [V]::Close($nw) }; Start-Sleep 1
   Click-Ui "Apple menüsü"; Start-Sleep -Milliseconds 800; Click-Ui "Mac Mode Ayarları…"; Start-Sleep 2; $st = [V]::Find("Mac Mode Ayarları", $Main.Id); $r = [V]::Frame($st)
   $A = [System.Windows.Automation.AutomationElement]; $win = $A::FromHandle($st); $tab = $win.FindFirst("Descendants", [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, "Görünüm")).Current.BoundingRectangle
   [V]::Click([int]($tab.X + 40), [int]($tab.Y + $tab.Height/2)); Start-Sleep 1; Shot "cam-1-ayar"
@@ -312,7 +313,7 @@ try {
   $tw = New-Note
   [void][V]::MoveWindow($tw, 300, 160, 560, 380, $true); $front = [V]::Front($tw); Start-Sleep 1; Shot "dugme-2b-ucuncu"
   Write-Host "  Üçüncü pencere: öndeki $front, donmuş $([V]::IsHungAppWindow($tw)), simge $([V]::IsIconic($tw)), örtülü $([V]::Cloaked($tw)), $([V]::Order($tw))"
-  $f = [V]::Frame($tw); [V]::Drag($f.l + 280, $f.t + 15, 90, 60); Start-Sleep -Milliseconds 500; $n = [V]::Frame($tw)
+  $f = [V]::Frame($tw); [V]::Drag($f.l + 360, $f.t + 15, 90, 60); Start-Sleep -Milliseconds 500; $n = [V]::Frame($tw)
   Check "Başlıktan sürükleme" (($n.l - $f.l) -eq 90 -and ($n.t - $f.t) -eq 60) "$($n.l - $f.l),$($n.t - $f.t)"
   $p = Light $tw 2; [V]::Move($p[0], $p[1]); Start-Sleep -Milliseconds 300; Shot "dugme-3-uzerinde"; Start-Sleep 1; Shot "dugme-4-yerlestirme-menusu"; [V]::Keys(0x1B); Start-Sleep -Milliseconds 400
   [V]::Click($p[0], $p[1]); Check "Yeşil: büyüttü" (Wait-For { [V]::IsZoomed($tw) }); Start-Sleep 1; Shot "dugme-5-buyutulmus"

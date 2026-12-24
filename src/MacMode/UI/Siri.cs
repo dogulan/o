@@ -166,6 +166,17 @@ internal sealed class Siri(Engine engine) : IDisposable
     private (string Name, Action Open)? FindApp(string spoken)
     {
         // Mac adları: Windows'taki karşılıkları açılır
+        // Türkçe söylenen Windows uygulamaları: Windows başka dildeyse dizinde o dildeki adıyla durur
+        static (string, Action)? Known(string n) => n switch
+        {
+            "komut istemi" => ("Komut İstemi", () => Power.Open("cmd.exe")),
+            "denetim masasi" => ("Denetim Masası", () => Power.Open("control.exe")),
+            "kamera" => ("Kamera", () => Power.Open("microsoft.windows.camera:")),
+            "fotograflar" => ("Fotoğraflar", () => Power.Open("ms-photos:")),
+            "saat" => ("Saat", () => Power.Open("ms-clock:")),
+            "ekran alintisi araci" => ("Ekran Alıntısı Aracı", () => Power.Open("ms-screenclip:")),
+            _ => null,
+        };
         foreach (var n in SiriCommands.AppNames(spoken))
         {
             (string, Action)? mac = n switch
@@ -174,7 +185,7 @@ internal sealed class Siri(Engine engine) : IDisposable
                 "safari" or "tarayici" or "internet" => ("Tarayıcı", () => Power.Open("https://www.google.com")),
                 "ayarlar" or "sistem ayarlari" => ("Sistem Ayarları", () => Power.Open("ms-settings:")),
                 "app store" or "magaza" => ("App Store", () => Power.Open("ms-windows-store:")),
-                "notlar" => ("Notlar", () => Power.Open("notepad.exe")),
+                "notlar" or "not defteri" or "notepad" => ("Notlar", () => Power.Open("notepad.exe")),
                 "etkinlik monitoru" or "gorev yoneticisi" => ("Etkinlik Monitörü", () => Power.Open("taskmgr.exe")),
                 "terminal" => ("Terminal", () => { if (!Power.Open("wt.exe")) Power.Open("cmd.exe"); }),
                 "hesap makinesi" => ("Hesap Makinesi", () => Power.Open("calc.exe")),
@@ -186,6 +197,7 @@ internal sealed class Siri(Engine engine) : IDisposable
             if (mac != null) return mac;
             var best = engine.Apps.All.Select(a => (S: SearchRanker.Score(n, a.Folded), App: a)).Where(x => x.S >= 600).OrderByDescending(x => x.S).FirstOrDefault();
             if (best.App is { } app) return (app.Name, () => AppIndex.Launch(app));
+            if (Known(n) is { } known) return known;
         }
         return null;
     }
