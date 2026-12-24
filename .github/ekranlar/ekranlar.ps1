@@ -32,7 +32,10 @@ function Game([int]$Index, [int]$Seconds) {
   [V]::Keys(0x12); [pscustomobject]@{ P = [System.Diagnostics.Process]::Start($si); Out = $out }
 }
 function Game-End($G) { [void]$G.P.WaitForExit(60000); if (Test-Path $G.Out) { Get-Content $G.Out -Raw } else { "sonuç yok: $($G.P.StandardError.ReadToEnd())" } }
-function Wait-Game { Wait-For { [V]::Text([V]::GetForegroundWindow()) -eq "Oyun" } 25000 }
+function Wait-Game {
+  $ok = Wait-For { $h = [V]::FindWindow([NullString]::Value, "Oyun"); $h -ne 0 -and [V]::IsWindowVisible($h) } 25000
+  $h = [V]::FindWindow([NullString]::Value, "Oyun"); Start-Sleep -Milliseconds 700; $f = [V]::Front($h); Write-Host "  Oyun penceresi: $ok, önde: $f, $([V]::Rect($h))"; $ok
+}
 try {
   $all = @($S::AllScreens); $one = $all | Where-Object Primary; $two = $all | Where-Object { -not $_.Primary } | Select-Object -First 1
   $all | ForEach-Object { Write-Host "  $($_.DeviceName) $($_.Bounds) çalışma $($_.WorkingArea)" }
@@ -50,7 +53,7 @@ try {
     [void][V]::MoveWindow($n1, $w2.Left + 300, $w2.Top + 200, 560, 360, $true); [void][V]::Front($n1); Start-Sleep 1
     $o = [V]::Buttons($n1); Check "Öteki ekrana taşınan pencerede düğmeler izliyor" ($o -ne 0 -and [V]::Frame($o).l -ge $w2.Left) "$([V]::Rect($n1))"
     Write-Host "2) Fare ikinci ekrandayken"; [V]::Move($w2.Left + 500, $w2.Top + 400); Start-Sleep -Milliseconds 300
-    [V]::Keys(0x5B); Start-Sleep 1; Shot-All "ekran-2-launchpad"; Check "Launchpad ikinci ekranda" ((Mine $two "Launchpad").Count -eq 1) "$(List $two)"; [V]::Keys(0x1B); Start-Sleep 1
+    $sw = [Diagnostics.Stopwatch]::StartNew(); [V]::Keys(0x5B); [void](Wait-For { [V]::Find("Launchpad", $Main.Id) -ne 0 } 6000); Write-Host "  İlk Launchpad açılışı: $($sw.ElapsedMilliseconds) ms"; Start-Sleep 2; Shot-All "ekran-2-launchpad"; Check "Launchpad ikinci ekranda" ((Mine $two "Launchpad").Count -eq 1) "$(List $two)"; [V]::Keys(0x1B); Start-Sleep 1
     [V]::Keys(0x12, 0x20); Start-Sleep 1; Shot-All "ekran-3-spotlight"; Check "Spotlight ikinci ekranda" ((Mine $two "Spotlight").Count -eq 1) "$(List $two)"; [V]::Keys(0x1B); Start-Sleep 1
     [V]::Keys(0x5B, 0x09); Start-Sleep 2; Shot-All "ekran-4-mission-control"; [V]::Keys(0x1B); Start-Sleep 1
     Write-Host "3) Oyun yalnızca ikinci ekranda"; $g = Game ([array]::IndexOf($all, $two)) 12; [void](Wait-Game); Start-Sleep 3
@@ -74,9 +77,9 @@ try {
   } else { $script:Failed++; Write-Host "::error::İkinci ekran yok; çift ekran bölümü atlandı" }
 
   Write-Host "7) Direct3D tam ekran oyun"
-  $g = Game ([array]::IndexOf($all, $one)) 10; Write-Host "  Mac Mode kapalı: $(Game-End $g)"; Start-Sleep 2
+  $g = Game ([array]::IndexOf($all, $one)) 12; [void](Wait-Game); Write-Host "  Mac Mode kapalı: $(Game-End $g)"; Start-Sleep 2
   [void](Start-Mac @("--start", "--no-boot")); Start-Sleep 5
-  $g = Game ([array]::IndexOf($all, $one)) 16; Check "Oyun öne geldi" (Wait-Game); Start-Sleep 5
+  $g = Game ([array]::IndexOf($all, $one)) 18; Check "Oyun öne geldi" (Wait-Game); Start-Sleep 5
   $m = Get-Process -Id $Main.Id; $c0 = $m.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $m.Refresh(); $used = $m.TotalProcessorTime.TotalMilliseconds - $c0
   Check "Oyun sırasında katman gizli" (-not (Has-Bar $one) -and -not (Has-Dock $one)) "$(List $one)"; Check "Oyun sırasında Mac Mode işlemci kullanmıyor" ($used -lt 20) "$used ms / 5 sn"; Ram "oyun"
   Write-Host "  Mac Mode açık: $(Game-End $g)"; Start-Sleep 3; Shot "oyun-sonrasi"

@@ -21,7 +21,9 @@ public static class Oyun {
     int hr = D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, 0, IntPtr.Zero, 0, 7, ref d, out sc, out dev, out lv, out ctx);
     if (hr < 0) { drv = "WARP (yazılım)"; hr = D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 5, IntPtr.Zero, 0, IntPtr.Zero, 0, 7, ref d, out sc, out dev, out lv, out ctx); }
     if (hr < 0) { System.IO.File.WriteAllText(path, "Direct3D açılamadı 0x" + hr.ToString("X")); return; }
-    int fs = M<SetFsF>(sc, 10)(sc, 1, IntPtr.Zero);
+    // Windows özel tam ekrana yalnızca öndeki pencereyi alır: öne gelene dek dene
+    int fs = -1; var wait = System.Diagnostics.Stopwatch.StartNew();
+    while (wait.Elapsed.TotalSeconds < 6 && (fs = M<SetFsF>(sc, 10)(sc, 1, IntPtr.Zero)) != 0) { Application.DoEvents(); System.Threading.Thread.Sleep(100); }
     M<ResizeF>(sc, 13)(sc, 1, s.Width, s.Height, 28, 0);
     var g = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); IntPtr tex, rtv;
     M<GetBufferF>(sc, 9)(sc, 0, ref g, out tex); M<RtvF>(dev, 9)(dev, tex, IntPtr.Zero, out rtv); 
