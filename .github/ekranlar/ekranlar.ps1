@@ -29,7 +29,7 @@ function Game([int]$Index, [int]$Seconds) {
   $out = "$Shots\oyun-$([guid]::NewGuid()).txt"
   $si = [System.Diagnostics.ProcessStartInfo]::new("pwsh"); $si.CreateNoWindow = $true; $si.UseShellExecute = $false; $si.RedirectStandardError = $true
   foreach ($a in "-NoProfile", "-File", "$PSScriptRoot\oyun.ps1", "-Screen", "$Index", "-Seconds", "$Seconds", "-Out", $out) { $si.ArgumentList.Add($a) }
-  [V]::Keys(0x12); [pscustomobject]@{ P = [System.Diagnostics.Process]::Start($si); Out = $out }
+  [V]::Keys(0xE8); [pscustomobject]@{ P = [System.Diagnostics.Process]::Start($si); Out = $out }
 }
 function Game-End($G) { [void]$G.P.WaitForExit(60000); if (Test-Path $G.Out) { Get-Content $G.Out -Raw } else { "sonuç yok: $($G.P.StandardError.ReadToEnd())" } }
 function Wait-Game {

@@ -362,7 +362,7 @@ try {
   $si = [System.Diagnostics.ProcessStartInfo]::new("pwsh"); $si.CreateNoWindow = $true; $si.UseShellExecute = $false
   $si.ArgumentList.Add("-NoProfile"); $si.ArgumentList.Add("-Command")
   $si.ArgumentList.Add('Add-Type -AssemblyName System.Windows.Forms; $f = [System.Windows.Forms.Form]::new(); $f.Text = "Oyun"; $f.FormBorderStyle = "None"; $f.BackColor = "DarkGreen"; $f.StartPosition = "Manual"; $f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.Add_Shown({ $f.Activate() }); $f.ShowDialog()')
-  [V]::Keys(0x12); $game = [System.Diagnostics.Process]::Start($si)
+  [V]::Keys(0xE8); $game = [System.Diagnostics.Process]::Start($si)
   Start-Sleep 6; Shot "oyun-1-tam-ekran"
   Write-Host "  Öndeki: $([V]::Text([V]::GetForegroundWindow()))"
   Check "Tam ekranda katman gizli" ([V]::Visible($Main.Id) -eq 0) "($seen -> $([V]::Visible($Main.Id)) pencere)"
