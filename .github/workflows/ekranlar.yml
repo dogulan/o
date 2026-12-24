@@ -29,6 +29,6 @@ jobs:
       - name: Çift ekran ve oyun
         if: ${{ !cancelled() }}
         shell: pwsh
-        timeout-minutes: 12
+        timeout-minutes: 16
         env: { LOG_SHOTS: 1 }
         run: ./.github/ekranlar/ekranlar.ps1 -Exe publish/MacMode.exe -Shots shots

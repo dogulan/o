@@ -84,6 +84,18 @@ try {
   Check "Oyun sırasında katman gizli" (-not (Has-Bar $one) -and -not (Has-Dock $one)) "$(List $one)"; Check "Oyun sırasında Mac Mode işlemci kullanmıyor" ($used -lt 20) "$used ms / 5 sn"; Ram "oyun"
   Write-Host "  Mac Mode açık: $(Game-End $g)"; Start-Sleep 3; Shot "oyun-sonrasi"
   Check "Oyundan sonra katman geri geldi" ((Has-Bar $one) -and (Has-Dock $one)) "$(List $one)"
+
+  Write-Host "8) Kare hızı: dönüşümlü, ölçüm sırasında başka iş yok"
+  & $Exe --exit; [void](Wait-Gone); Start-Sleep 3; $rate = @{ kapalı = @(); açık = @() }
+  foreach ($i in 1..5) {
+    foreach ($mode in $(if ($i % 2) { "kapalı", "açık" } else { "açık", "kapalı" })) {
+      if ($mode -eq "açık") { [void](Start-Mac @("--start", "--no-boot")); Start-Sleep 6 }
+      $g = Game ([array]::IndexOf($all, $one)) 9; [void](Wait-Game); $line = Game-End $g; Write-Host "  $i $mode`: $line"
+      if ($line -match "tam ekran: evet; (\d+) kare") { $rate[$mode] += [int]$Matches[1] }
+      if ($mode -eq "açık") { & $Exe --exit; [void](Wait-Gone) }; Start-Sleep 3
+    }
+  }
+  foreach ($mode in "kapalı", "açık") { $v = $rate[$mode] | Sort-Object; Write-Host "  [SONUÇ] Mac Mode $mode`: ortanca $($v[[int][Math]::Floor($v.Count / 2)]) kare/sn, değerler $($v -join ', ')" }
 }
 catch { $script:Failed++; Write-Host "::error::$_ $($_.ScriptStackTrace)" }
 finally {
