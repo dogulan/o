@@ -1,0 +1,41 @@
+name: Windows Spotlight incelemesi
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/spotlight-inceleme.yml"]
+permissions:
+  contents: read
+jobs:
+  incele:
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet publish src/MacMode -c Release -r win-x64 -o publish
+      - shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type 'using System; using System.Runtime.InteropServices; public static class N { [DllImport("shell32")] public static extern void SHChangeNotify(int e, uint f, IntPtr a, IntPtr b); [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }'
+          Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost -EA 0 | Stop-Process -Force -EA 0
+          $k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe"; New-Item $k -Force | Out-Null; Set-ItemProperty $k Debugger "$env:SystemRoot\System32\systray.exe"; Get-Process wsl -EA 0 | Stop-Process -Force
+          Start-Sleep 30; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          function Shot($n) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = [System.Drawing.Bitmap]::new($b.Width, $b.Height); $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
+            $s = [System.Drawing.Bitmap]::new($bmp, 512, 384); $ms = [IO.MemoryStream]::new(); $s.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "SHOT:$n`:$([Convert]::ToBase64String($ms.ToArray()))"
+          }
+          function Icon { [bool](Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace" -EA 0 | Where-Object PSChildName -like "{2cc5ca98*") }
+          function Snap {
+            $o = foreach ($p in "Software\Microsoft\Windows\CurrentVersion\Explorer\Desktop", "Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons", "Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers", "Software\Microsoft\Windows\CurrentVersion\DesktopSpotlight", "Software\Microsoft\Windows\CurrentVersion\Themes", "Software\Microsoft\Windows\CurrentVersion\IrisService", "Control Panel\Desktop") {
+              reg query "HKCU\$p" /s 2>$null | ForEach-Object { if ($_ -like "HKEY*") { $key = $_.Replace("HKEY_CURRENT_USER\", ""); "[$key]" } elseif ($_.Trim()) { "$key | $($_.Trim())" } }
+            }; $o | ForEach-Object { if ($_.Length -gt 260) { $_.Substring(0, 260) } else { $_ } }
+          }
+          function Diff($t, $a, $b) { Write-Host "== $t"; Compare-Object $a $b | ForEach-Object { Write-Host "$($_.SideIndicator) $($_.InputObject)" } }
+          $before = Snap; Shot "a-once"; Write-Host "simge kaydı: $(Icon)"
+          $exe = (Resolve-Path publish\MacMode.exe).Path; Start-Process $exe "--start --no-boot"; Start-Sleep 25
+          $during = Snap; Shot "b-acik"; Write-Host "simge kaydı: $(Icon)"; Diff "öncesi / açıkken" $before $during
+          & $exe --exit; Start-Sleep 8; $after = Snap; Shot "c-sonra"; Write-Host "simge kaydı: $(Icon)"; Diff "öncesi / sonrası" $before $after
+          [N]::SHChangeNotify(0x8000000, 0, 0, 0); Start-Sleep 5; Shot "d-yenileme"; Write-Host "simge kaydı: $(Icon)"
+          [void][N]::PostMessage([N]::FindWindow("Progman", $null), 0x111, 0x7103, 0); Start-Sleep 5; Shot "e-f5"; Write-Host "simge kaydı: $(Icon)"
+          Start-Sleep 40; Shot "f-bekleme"; Write-Host "simge kaydı: $(Icon)"; Diff "öncesi / 60 sn sonra" $before (Snap)
