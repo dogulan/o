@@ -275,10 +275,10 @@ try {
   [V]::Click([int]($tab.X + 40), [int]($tab.Y + $tab.Height/2)); Start-Sleep 1; Shot "cam-1-ayar"
   $g = $win.FindFirst("Descendants", [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, "Liquid Glass")); Write-Host "  Liquid Glass sürgüsü: $($g.Current.ControlType.ProgrammaticName) $($g.Current.BoundingRectangle)"
   foreach ($step in @(@("saydam", 0.0), @("renkli", 1.0), @("orta", 0.5))) {
-    $s = Get-Content "$env:LOCALAPPDATA\MacMode\settings.json" -Raw | ConvertFrom-Json
-    $b = ($win.FindAll("Descendants", [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, "Liquid Glass")) | ForEach-Object { $_.Current.BoundingRectangle } | Where-Object { $_.Width -gt 200 -and $_.Height -lt 40 } | Select-Object -First 1)
+    $b = ($win.FindAll("Descendants", [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, "Liquid Glass")) | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } | ForEach-Object { $_.Current.BoundingRectangle } | Select-Object -First 1)
     if (-not $b) { Write-Host "  [BİLGİ] Sürgü erişilebilirlik ağacında yok"; break }
     [V]::Click([int]($b.X + 12 + ($b.Width - 24) * $step[1]), [int]($b.Y + $b.Height/2)); Start-Sleep 2; Shot "cam-2-$($step[0])"
+    $s = Get-Content "$env:LOCALAPPDATA\MacMode\settings.json" -Raw | ConvertFrom-Json; Check "Cam sürgüsü: $($step[0])" ([Math]::Abs($s.GlassTint - $step[1]) -lt .06) $s.GlassTint
   }
   [V]::Keys(0x1B); Start-Sleep 1; Get-Process notepad -EA 0 | Where-Object { $_.MainWindowHandle -ne $probeWnd -and $_.MainWindowHandle -ne $edgeWnd } | Stop-Process -Force
   [void][V]::Front($probeWnd); Start-Sleep 4; Ram "Siri ve Görsel Zeka sonrası"
@@ -307,7 +307,7 @@ try {
   $before3 = [V]::Rect($tw); $p = Light $tw 1
   Film "animasyon-1-cin-kucultme" 9 85 { [V]::Click($p[0], $p[1]) }
   Check "Sarı: küçülttü" (Wait-For { [V]::IsIconic($tw) }); Start-Sleep 1
-  $p = Find-Dock "Notlar"; [V]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 500; if ([V]::IsIconic($tw)) { [V]::Click($p[0], $p[1]) }
+  $p = Find-Dock "Notlar"; [V]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 500; if ([V]::IsIconic($tw)) { Start-Sleep -Milliseconds 400; [V]::Click($p[0], $p[1]) }
   Check "Dock'tan geri açıldı" (Wait-For { -not [V]::IsIconic($tw) }) "$before3 / $([V]::Rect($tw))"; Start-Sleep 1; Shot "dugme-6-geri-acildi"
   [void][V]::Front($tw); Start-Sleep 1; $p = Light $tw 0; [V]::Click($p[0], $p[1])
   Check "Kırmızı: kapattı" (Wait-For { -not [V]::IsWindow($tw) })

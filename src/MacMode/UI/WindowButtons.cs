@@ -55,6 +55,8 @@ internal sealed class WindowButtons : IDisposable
     /// <summary>Düğmeleri bulunamayan pencereler: kaç kez denendi.</summary>
     private readonly Dictionary<IntPtr, int> _unknown = [];
     private readonly Dictionary<uint, bool> _controllable = [];
+    /// <summary>Son okunan başlık renkleri: düğmeler yeniden kurulurken (ör. görünüm değişince) pencere örtülüyse kullanılır.</summary>
+    private static readonly Dictionary<IntPtr, byte[]> Seen = [];
     private readonly Func<IntPtr, MonitorInfo?> _screenOf;
     // Pencere sınıfı süreç boyunca bir kez kaydedilir; ayarla kapatılıp açılsa da aynı yordam yaşar
     private static readonly Native.WndProc Proc = (h, msg, w, l) => _current is { } c ? c.WndProc(h, msg, w, l) : Native.DefWindowProc(h, msg, w, l);
@@ -94,6 +96,7 @@ internal sealed class WindowButtons : IDisposable
         Native.EnumWindows((h, _) => { if (Eligible(h)) seen.Add(h); return true; }, IntPtr.Zero);
         foreach (var o in _byTarget.Values.Where(o => !seen.Contains(o.Target)).ToList()) Remove(o);
         foreach (var h in _unknown.Keys.Where(h => !Native.IsWindow(h)).ToList()) _unknown.Remove(h);
+        foreach (var h in Seen.Keys.Where(h => !Native.IsWindow(h)).ToList()) Seen.Remove(h);
         var fresh = false;
         foreach (var h in seen) { var known = _byTarget.ContainsKey(h); Update(h); fresh |= !known; }
         foreach (var o in _byTarget.Values) if (o.Shown && Sample(o)) Paint(o);
@@ -329,8 +332,18 @@ internal sealed class WindowButtons : IDisposable
         var b = o.Bounds;
         // Sıradan başlıkta örtünün açıkta bıraktığı son satırdan tek piksel; ötekilerde düğmelerin hemen solundaki sütun
         var r = o.Standard ? new RECT(b.Left + (int)(20 * o.Scale), b.Bottom, b.Left + (int)(20 * o.Scale) + 1, b.Bottom + 1) : new RECT(b.Left - 2, b.Top, b.Left - 1, b.Bottom);
-        if (Native.GetAncestor(Native.WindowFromPoint(new POINT { X = r.Left, Y = (r.Top + r.Bottom) / 2 }), 2) != o.Target) return false; // önünde başka pencere var
-        if (ScreenGrab.Screen(r) is not { } px) return false;
+        bool Clear(int x, int y) => Native.GetAncestor(Native.WindowFromPoint(new POINT { X = x, Y = y }), 2) == o.Target;
+        byte[]? px;
+        if (Clear(r.Left, r.Top) && Clear(r.Left, (r.Top + r.Bottom) / 2) && Clear(r.Left, r.Bottom - 1)) px = ScreenGrab.Screen(r);
+        else
+        {
+            // Önünde başka pencere var: bilinen renk kalsın; hiç okunmadıysa başlığın açıkta kalan bir noktası yeter
+            if (o.Colors != null) return false;
+            if (!Seen.TryGetValue(o.Target, out px))
+                for (int x = r.Left, y = b.Bottom - 4; x > o.Frame.Left + 8 && px == null; x -= 24) if (Clear(x, y)) px = ScreenGrab.Screen(new RECT(x, y, x + 1, y + 1));
+        }
+        if (px == null) return false;
+        Seen[o.Target] = px;
         if (o.Colors != null && o.Colors.AsSpan().SequenceEqual(px)) return false;
         o.Colors = px;
         return true;

@@ -170,7 +170,7 @@ internal sealed class VisionWindow : ShellWindow
     {
         var ok = Log.Try("Pano", copy);
         Leave(false);
-        BannerWindow.Show(_monitor, ok ? title : "Kopyalanamadı", ok ? detail : "Pano başka bir uygulama tarafından kullanılıyor");
+        BannerWindow.Show(_monitor, ok ? title : "Kopyalanamadı", ok ? detail : "Pano başka bir uygulama tarafından kullanılıyor", "vision", 5);
     }
 
     private void Save()
@@ -184,7 +184,7 @@ internal sealed class VisionWindow : ShellWindow
             png.Save(fs);
         });
         Leave(false);
-        BannerWindow.Show(_monitor, ok ? "Masaüstüne kaydedildi" : "Kaydedilemedi", ok ? Path.GetFileName(file) : "Masaüstü klasörüne yazılamadı");
+        BannerWindow.Show(_monitor, ok ? "Masaüstüne kaydedildi" : "Kaydedilemedi", ok ? Path.GetFileName(file) : "Masaüstü klasörüne yazılamadı", "vision", 5);
     }
 
     private void Leave(bool cancelled)

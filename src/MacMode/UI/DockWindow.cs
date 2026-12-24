@@ -361,11 +361,12 @@ internal sealed class DockWindow : ShellWindow
             if (i.IsApp) StartBounce(t);
             return;
         }
-        // Etkin uygulamanın ikonuna yeniden tıklamak sıradaki penceresine geçer
+        // Etkin uygulamanın ikonuna yeniden tıklamak küçültülmüş penceresini açar, yoksa sıradaki penceresine geçer
         var active = _engine.Tracker.Active;
+        var front = i.Windows.Any(w => w.Hwnd == active);
         var visible = i.Windows.Where(w => !Native.IsIconic(w.Hwnd)).ToList();
-        if (visible.Count == 0) { _engine.RestoreWindow(i.Windows[0].Hwnd); return; }
-        var next = i.Windows.Any(w => w.Hwnd == active) && visible.Count > 1 ? visible[^1] : visible[0];
+        if ((visible.Count == 0 || front) && i.Windows.FirstOrDefault(w => Native.IsIconic(w.Hwnd)) is { } small) { _engine.RestoreWindow(small.Hwnd); return; }
+        var next = front && visible.Count > 1 ? visible[^1] : visible[0];
         WindowTracker.Activate(next.Hwnd);
     }
 
