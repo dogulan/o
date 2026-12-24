@@ -33,7 +33,7 @@ internal sealed class Engine
     private bool _stopping, _systemChanged;
     /// <summary>Tam ekran uygulama/oyun olan ekran; null = yok.</summary>
     private string? _fullscreen;
-    private IntPtr _fullscreenWindow;
+    private IntPtr _fullscreenWindow, _lastActive;
     private WindowButtons? _buttons;
     private KeyHook? _keys;
     private AppSwitcher? _switcher;
@@ -359,7 +359,9 @@ internal sealed class Engine
     {
         var w = Tracker.ActiveWindow;
         ActiveAppName = w == null ? "Finder" : AppName(w);
-        Popover.CloseCurrent();
+        // Windows aynı pencere için de "öne geldi" bildirir; açık menü yalnızca gerçekten başka pencereye geçilince kapanır
+        if (Tracker.Active != _lastActive) Popover.CloseCurrent();
+        _lastActive = Tracker.Active;
         _bars.ForEach(b => b.RefreshApp());
         OnActiveMoved();
     }

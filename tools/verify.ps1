@@ -278,7 +278,13 @@ try {
   [V]::Keys(0x12, 0x20); Start-Sleep 1; Shot "spotlight-1-bos"; Type-Text "bugun gunlerden ne"; Shot "spotlight-2-siriye-sor"; [V]::Keys(0x0D); Start-Sleep 2; Shot "spotlight-3-siri-yaniti"
   Check "Spotlight Siri'ye sordu" ((Get-Content $history -Raw) -match "Bugün \d+"); [V]::Keys(0x1B); Start-Sleep 1
   $nw = New-Note $doc; [void][V]::MoveWindow($nw, 120, 160, 620, 300, $true); [void][V]::Front($nw); Start-Sleep 1
-  Set-Clipboard "bos"; Click-Ui "Görünüm"; Start-Sleep -Milliseconds 600; Click-Ui "Görsel Zeka…"; Start-Sleep 2
+  Set-Clipboard "bos"; 
+  foreach ($try in 1..3) {
+    try { Click-Ui "Görünüm"; Start-Sleep -Milliseconds 700; Click-Ui "Görsel Zeka…" } catch { Write-Host "  [BİLGİ] $try. deneme: menü kapandı" }
+    if (Wait-For { [V]::Find("Görsel Zeka", $Main.Id) -ne 0 } 6000) { break }
+    Write-Host "  [BİLGİ] $try. deneme: Görsel Zeka açılmadı, öndeki: $([V]::Text([V]::GetForegroundWindow()))"
+  }
+  Check "Görsel Zeka açıldı" ([V]::Find("Görsel Zeka", $Main.Id) -ne 0) "$try. deneme"; Start-Sleep 1
   $f = [V]::Frame($nw); [V]::Drag($f.l + 4, $f.t + 34, 420, 110); Start-Sleep 3; Shot "gorsel-zeka-1-secim"
   Click-Ui "Metni Kopyala"; Start-Sleep 1; Shot "gorsel-zeka-2-bildirim"; $clip = Get-Clipboard -Raw
   if ($clip -eq "bos") { Write-Host "  [BİLGİ] Bu Windows'ta metin tanıma dili yok ya da metin okunamadı" } else { Check "Görsel Zeka ekrandaki metni okudu" ($clip -match "Golden") $clip }
