@@ -4,19 +4,17 @@ Add-Type -AssemblyName System.Windows.Forms
 Write-Host "Önce: $([System.Windows.Forms.Screen]::AllScreens.Count) ekran"; Get-PnpDevice -Class Display, Monitor -EA 0 | Format-Table Status, Class, FriendlyName, InstanceId -Auto
 $id = "VirtualDrivers.Virtual-Display-Driver"
 if (-not (Get-Command winget -EA 0)) { Write-Host "::error::winget yok"; exit 1 }
-winget show --id $id -e --accept-source-agreements --disable-interactivity | Write-Host
+$ProgressPreference = "SilentlyContinue"
 $dir = "$env:RUNNER_TEMP\vdd"; New-Item -ItemType Directory -Force $dir | Out-Null
-winget download --id $id -e -d $dir --accept-source-agreements --accept-package-agreements --disable-interactivity | Write-Host
-Get-ChildItem $dir -Recurse | Format-Table Length, FullName -Auto | Out-String -Width 220 | Write-Host
+winget download --id $id -e -d $dir --accept-source-agreements --accept-package-agreements --disable-interactivity | Select-String "hash|Version|downloaded" | Write-Host
 $zip = Get-ChildItem $dir -Recurse -Filter *.zip | Select-Object -First 1
-if ($zip) { Expand-Archive $zip.FullName "$dir\ac" -Force }
-else {
-  $p = Start-Process winget "install --id $id -e --silent --accept-source-agreements --accept-package-agreements --disable-interactivity" -PassThru -NoNewWindow
-  if (-not $p.WaitForExit(150000)) { Write-Host "Kurulum 150 saniyede bitmedi"; $p | Stop-Process -Force }
-}
-$inf = Get-ChildItem $dir, "C:\VirtualDisplayDriver", "$env:ProgramFiles\*Virtual*", "$env:LOCALAPPDATA\Programs\*Virtual*", "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter *.inf -EA 0
+if (-not $zip) { Write-Host "::error::Paket inmedi"; exit 1 }
+[System.IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, "$dir\ac")
+Write-Host "Paket açıldı"; Get-ChildItem "$dir\ac" -Recurse -File | Where-Object { $_.Extension -in ".inf", ".cat", ".xml", ".exe", ".zip", ".bat", ".ps1", ".sys" -or $_.Length -gt 5MB } | Select-Object -First 60 | ForEach-Object { Write-Host "  $($_.Length) $($_.FullName.Substring($dir.Length))" }
+$inf = Get-ChildItem "$dir\ac" -Recurse -Filter *.inf -EA 0
 $inf | ForEach-Object { Write-Host "Sürücü: $($_.FullName)" }
 $inf = $inf | Where-Object { (Get-Content $_.FullName -Raw) -match "MttVDD" } | Sort-Object { $_.FullName -match "ARM64" } | Select-Object -First 1
+if (-not $inf) { Write-Host "::error::Pakette sürücü (.inf) yok"; exit 1 }
 if ($inf) {
   $sig = Get-AuthenticodeSignature (Get-ChildItem $inf.DirectoryName -Filter *.cat | Select-Object -First 1).FullName
   Write-Host "İmza: $($sig.Status) $($sig.SignerCertificate.Subject)"
@@ -47,12 +45,12 @@ public static class Kok {
   }
 }
 "@
-    Write-Host "Aygıt: $([Kok]::Ekle('Root\MttVDD', $inf.FullName))"
+    Write-Host "Aygıt ekleniyor"; Write-Host "Aygıt: $([Kok]::Ekle('Root\MttVDD', $inf.FullName))"
   }
 }
 foreach ($i in 1..15) { Start-Sleep 2; $n = @(Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Monitor'").Count; if ($n -ge 2) { break } }
 if (Test-Path C:\VirtualDisplayDriver\vdd_settings.xml) { Get-Content C:\VirtualDisplayDriver\vdd_settings.xml -TotalCount 30 | Write-Host }
-& "$env:SystemRoot\System32\DisplaySwitch.exe" /extend; Start-Sleep 5
+Write-Host "Masaüstü genişletiliyor"; $d = Start-Process "$env:SystemRoot\System32\DisplaySwitch.exe" "/extend" -PassThru; Start-Sleep 6; if (-not $d.HasExited) { $d | Stop-Process -Force -EA 0 }
 Get-PnpDevice -Class Display, Monitor -EA 0 | Format-Table Status, Class, FriendlyName, InstanceId -Auto
 $s = pwsh -NoProfile -Command 'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::AllScreens | ForEach-Object { "$($_.DeviceName) $($_.Bounds) birincil=$($_.Primary)" }'
 $s | Write-Host

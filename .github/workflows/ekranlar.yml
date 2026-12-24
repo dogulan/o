@@ -15,16 +15,20 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: 10.0.x }
-      - name: Derle
-        run: dotnet publish src/MacMode -c Release -r win-x64 -o publish
       # Yalnızca bu geçici test makinesine kurulur; Mac Mode'un parçası değildir
       - name: Sanal ikinci ekran
         shell: pwsh
+        timeout-minutes: 4
         run: ./.github/ekranlar/sanal-ekran.ps1
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Derle
+        if: ${{ !cancelled() }}
+        run: dotnet publish src/MacMode -c Release -r win-x64 -o publish
       - name: Çift ekran ve oyun
         if: ${{ !cancelled() }}
         shell: pwsh
+        timeout-minutes: 12
         env: { LOG_SHOTS: 1 }
         run: ./.github/ekranlar/ekranlar.ps1 -Exe publish/MacMode.exe -Shots shots
