@@ -24,7 +24,7 @@ internal sealed class DockWindow : ShellWindow
         public required Ellipse Dot;
         public required TranslateTransform Bounce;
         public double Base;
-        public DateTime BounceUntil;
+        public DateTime BounceUntil, Asked;
         public bool Bouncing;
         /// <summary>0 = yok, 1 = tam boy; ikon Dock'a girerken büyür, çıkarken küçülür.</summary>
         public double Grow = 1;
@@ -381,7 +381,9 @@ internal sealed class DockWindow : ShellWindow
     /// <summary>Uygulama dikkat istiyor (yeni mesaj gibi): ikonu birkaç kez zıplar.</summary>
     public void Attention(IntPtr hwnd)
     {
-        if (_tiles.Find(t => t.Icon != null && t.Item.Windows.Any(w => w.Hwnd == hwnd)) is { } t) StartBounce(t, 1.6);
+        if (_tiles.Find(t => t.Icon != null && t.Item.Windows.Any(w => w.Hwnd == hwnd)) is not { } t || DateTime.UtcNow - t.Asked < TimeSpan.FromSeconds(12)) return;
+        t.Asked = DateTime.UtcNow; // Windows her yanıp sönmede yeniden bildirir: ikon durmadan zıplamasın
+        StartBounce(t, 1.6);
     }
 
     private void StartBounce(Tile t, double seconds = 9)

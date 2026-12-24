@@ -204,10 +204,12 @@ try {
   $docs = [Environment]::GetFolderPath("MyDocuments"); New-Item -ItemType Directory -Force $docs | Out-Null
   $doc = Join-Path $docs "Bütçe 2027.txt"; "Golden Gate 27 metin denemesi" | Set-Content $doc
   Set-Service WSearch -StartupType Manual -EA 0; Start-Service WSearch -EA 0; Write-Host "Windows Search hizmeti: $((Get-Service WSearch -EA 0).Status)"
-  $probe = Start-Process notepad -PassThru; Start-Sleep 3
+  # Not Defteri yeni kurulmuş bir Windows 11'de ilk kez açılırken yarım dakika bekletebilir
+  $probe = Start-Process notepad -PassThru; [void](Wait-For { Get-Process notepad -EA 0 | Where-Object MainWindowHandle -ne 0 } 45000); Start-Sleep 3
   $probeWnd = (Get-Process notepad -EA 0 | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
+  if (-not $probeWnd) { Shot "not-defteri-yok"; throw "Deneme penceresi açılamadı" }
   # Ekranın sağından taşan pencere: Windows, çalışma alanı her değiştiğinde böyle pencereleri içeri çeker
-  $edge = Start-Process notepad -PassThru; Start-Sleep 2; $edge.Refresh(); $edgeWnd = $edge.MainWindowHandle
+  $edge = Start-Process notepad -PassThru; [void](Wait-For { $edge.Refresh(); $edge.MainWindowHandle -ne 0 } 20000); Start-Sleep 1; $edgeWnd = $edge.MainWindowHandle
   if ($edgeWnd -eq $probeWnd -or -not $edgeWnd) { throw "İkinci deneme penceresi açılamadı" }
   [void][V]::MoveWindow($edgeWnd, $ScreenW - 560, 200, 620, 300, $true)
   [void][V]::MoveWindow($probeWnd, 60, 0, 620, 420, $true); [void][V]::Front($probeWnd); Start-Sleep 2
@@ -327,7 +329,7 @@ try {
   Click-Ui "Tarih ve saat"; Start-Sleep 1; Shot "klavye-4-bildirim-merkezi"; [V]::Keys(0x1B); Start-Sleep 1
   $proc.Refresh(); $c0 = $proc.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $proc.Refresh(); $cpu = ($proc.TotalProcessorTime.TotalMilliseconds - $c0) / 50 / [Environment]::ProcessorCount
   Check "Çok pencere açıkken CPU ~%0" ($cpu -lt 1) ("%{0:N2}" -f $cpu); Ram "çok pencere"
-  foreach ($w in [V]::Apps()) { if ([V]::Class($w) -in "CabinetWClass", "ApplicationFrameWindow", "Chrome_WidgetWin_1") { $p = Light $w 0; [V]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 900 } }
+  foreach ($w in [V]::Apps()) { if ([V]::Class($w) -in "CabinetWClass", "ApplicationFrameWindow", "Chrome_WidgetWin_1") { [void][V]::Front($w); Start-Sleep -Milliseconds 500; $p = Light $w 0; [V]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 900 } }
   Check "Açılan pencereler kırmızı düğmeyle kapandı" (-not ([V]::Apps() | Where-Object { [V]::Class($_) -in "CabinetWClass", "ApplicationFrameWindow", "Chrome_WidgetWin_1" }))
   [void][V]::Animations([int]$anim); [void][V]::Front($probeWnd); Start-Sleep 1
 
@@ -339,6 +341,7 @@ try {
   $si.ArgumentList.Add('Add-Type -AssemblyName System.Windows.Forms; $f = [System.Windows.Forms.Form]::new(); $f.Text = "Oyun"; $f.FormBorderStyle = "None"; $f.BackColor = "DarkGreen"; $f.StartPosition = "Manual"; $f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.Add_Shown({ $f.Activate() }); $f.ShowDialog()')
   [V]::Keys(0x12); $game = [System.Diagnostics.Process]::Start($si)
   Start-Sleep 6; Shot "oyun-1-tam-ekran"
+  Write-Host "  Öndeki: $([V]::Text([V]::GetForegroundWindow()))"
   Check "Tam ekranda katman gizli" ([V]::Visible($Main.Id) -eq 0) "($seen -> $([V]::Visible($Main.Id)) pencere)"
   $p = $proc; $p.Refresh(); $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p.Refresh()
   Check "Oyun sırasında CPU 0" (($p.TotalProcessorTime.TotalMilliseconds - $c0) -lt 20) "$($p.TotalProcessorTime.TotalMilliseconds - $c0) ms / 5 sn"

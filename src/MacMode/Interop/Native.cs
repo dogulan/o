@@ -94,6 +94,13 @@ internal static class Native
     [DllImport("user32")] public static extern IntPtr GetShellWindow();
     [DllImport("user32")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
     [DllImport("user32")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    /// <summary>Üst üste sırada a, b'nin üstünde mi?</summary>
+    public static bool IsAbove(IntPtr a, IntPtr b)
+    {
+        // Sıra o anda değişirse döngüye girmemek için adım sınırlı
+        for (var (h, n) = (GetWindow(b, 3 /* GW_HWNDPREV */), 0); h != IntPtr.Zero && n < 2000; h = GetWindow(h, 3), n++) if (h == a) return true;
+        return false;
+    }
     [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32")] public static extern bool EnumWindows(EnumWindowsProc p, IntPtr l);
     [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr h, StringBuilder s, int n);

@@ -161,7 +161,7 @@ internal sealed class Engine
             Tracker.ActiveChanged += OnActiveChanged;
             Tracker.Moved += h => { if (h == Tracker.Active) OnActiveMoved(); else _buttons?.Follow(h); };
             Tracker.WindowsChanged += OnActiveMoved;
-            Tracker.Refreshed += SyncButtons;
+            Tracker.Refreshed += () => { if (_fullscreen != null) OnActiveMoved(); SyncButtons(); };
             Tracker.Reordered += () => _buttons?.Restack();
             Tracker.StartMenuOpened += () => { if (Settings.StartKey != StartKey.Windows && _fullscreen == null) OpenStart(); };
             Popover.KeepAbove = () => _bars.Select(b => b.Hwnd);
@@ -516,8 +516,9 @@ internal sealed class Engine
     private string? FullscreenDevice()
     {
         if (Covered(Tracker.Active) is { } d) { _fullscreenWindow = Tracker.Active; return d; }
-        // İkinci ekranda çalışırken birinci ekrandaki oyun/video tam ekran kalabilir
-        if (Covered(_fullscreenWindow) is { } old && (Tracker.Active == IntPtr.Zero || ScreenOf(Tracker.Active)?.Device != old)) return old;
+        // İkinci ekranda çalışırken birinci ekrandaki oyun/video tam ekran kalabilir. Aynı ekranda da odak, oyunun
+        // altında kalan bir pencereye kaçabilir; oyun hâlâ üstte ve ekranı kaplıyorsa kullanıcı için oyun sürüyordur.
+        if (Covered(_fullscreenWindow) is { } old && (Tracker.Active == IntPtr.Zero ? !Native.IsAbove(Native.GetShellWindow(), _fullscreenWindow) : ScreenOf(Tracker.Active)?.Device != old || Native.IsAbove(_fullscreenWindow, Tracker.Active))) return old;
         _fullscreenWindow = IntPtr.Zero;
         return null;
     }
