@@ -29,13 +29,16 @@ internal static class SystemState
         snap.Cursors = settings.ChangeCursors;
         AtomicFile.Write(AppPaths.Session, snap.ToJson()); // başarısızsa istisna: hiçbir şey değiştirilmez
 
-        Log.Try("RunOnce", () =>
-        {
-            using var k = Registry.CurrentUser.CreateSubKey(RunOnce);
-            k.SetValue(RunOnceName, $"\"{AppPaths.Exe}\" --restore");
-        });
+        ArmRunOnce();
         return snap;
     }
+
+    /// <summary>Elektrik kesilirse sonraki oturum açılışında Windows'u geri getirecek tek seferlik kayıt. Silinmişse yeniden yazar.</summary>
+    public static void ArmRunOnce() => Log.Try("RunOnce", () =>
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(RunOnce);
+        if (Pending && k.GetValue(RunOnceName) == null) k.SetValue(RunOnceName, $"\"{AppPaths.Exe}\" --restore");
+    });
 
     /// <summary>Açık oturumun yedeğini genişletir (ör. ayar Mac Mode açıkken değişince). Oturum bizim değilse dokunmaz.</summary>
     public static bool Update(Action<SessionSnapshot> edit)
@@ -69,7 +72,11 @@ internal static class SystemState
 
     private static void RestoreCore(int? onlyOwner, Action? planned = null)
     {
-        if (!Pending) return;
+        if (!Pending)
+        {
+            if (planned != null) Taskbar.Show(); // kapanırken yedek yoksa bile görev çubuğu gizli kalmasın
+            return;
+        }
         var snap = SessionSnapshot.TryLoad(AppPaths.Session);
         if (onlyOwner != null && snap != null && snap.OwnerPid != onlyOwner) return;
 

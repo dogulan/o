@@ -50,6 +50,7 @@ jobs:
             if ($p) { Write-Host "Kapatılıyor: $($p.Name -join ', ')"; $p | Stop-Process -Force -EA 0 } elseif ($i -gt 3) { break }
             Start-Sleep 2
           }
+          Start-Sleep 25 # oturum açılışı bitsin
           Get-Process | Where-Object MainWindowHandle -ne 0 | Format-Table Name, MainWindowTitle -Auto
           (Get-Process | Sort-Object Name -Unique).Name -join ' '
       - name: Windows 11'de doğrula

@@ -25,7 +25,7 @@ internal static class Program
         switch (args.FirstOrDefault())
         {
             case "--watchdog" when args.Length > 1 && uint.TryParse(args[1], out var pid): return Watchdog(pid);
-            case "--restore": SystemState.Restore(); return 0;
+            case "--restore": return RestoreAfterCrash();
             case "--exit": SignalExit(); return 0;
             case "--install": Installer.Install(); return 0;
             case "--export-icons" when args.Length > 1: _ = new Application(); UI.IconArt.Export(args[1]); return 0; // pack:// için Application gerekir
@@ -82,6 +82,19 @@ internal static class Program
     private static bool Acquire(Mutex m, int ms)
     {
         try { return m.WaitOne(ms); } catch (AbandonedMutexException) { return true; }
+    }
+
+    /// <summary>
+    /// Oturum açılışında (RunOnce) çalışır. Oturum açılışı sürerken başlatılan Mac Mode'un kendi kaydını da Windows hemen
+    /// çalıştırabilir; açık bir Mac Mode varsa geri alınacak bir şey yoktur (silinen kaydı ana süreç yeniden yazar).
+    /// </summary>
+    private static int RestoreAfterCrash()
+    {
+        using var single = new Mutex(false, @"Local\MacMode.Instance");
+        if (!Acquire(single, 0)) return 0;
+        try { SystemState.Restore(); }
+        finally { single.ReleaseMutex(); }
+        return 0;
     }
 
     private static void SignalExit()

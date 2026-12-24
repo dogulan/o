@@ -343,6 +343,7 @@ internal sealed class Engine
     {
         _bars.ForEach(b => b.RefreshClock());
         Status.Tick();
+        SystemState.ArmRunOnce();
         if (_day == DateTime.Today.Day) return;
         _day = DateTime.Today.Day;
         _docks.ForEach(d => d.RefreshDynamicIcons());

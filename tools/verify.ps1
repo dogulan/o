@@ -72,6 +72,8 @@ public static class V {
   public static void Key(byte k, bool down) { keybd_event(k, 0, down ? 0u : 2u, UIntPtr.Zero); }
   public static string Wallpaper() { var s = new StringBuilder(1024); SystemParametersInfo(0x73, 1024, s, 0); return s.ToString(); }
   public static int BarState() { var d = new ABD(); d.cb = Marshal.SizeOf(d); return (int)SHAppBarMessage(4, ref d); }
+  [DllImport("user32")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static void Close(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static void Emergency() { byte[] k = {0x11,0x10,0x12,0x57}; foreach (var x in k) keybd_event(x,0,0,UIntPtr.Zero); Array.Reverse(k); foreach (var x in k) keybd_event(x,0,2,UIntPtr.Zero); }
 }
 "@
@@ -176,6 +178,16 @@ function Bar-Has([string]$Name) {
   foreach ($e in $A::RootElement.FindAll("Descendants", $c)) { $r = $e.Current.BoundingRectangle; if ($r.Width -gt 0 -and $r.Bottom -le 40) { return $true } }
   $false
 }
+# Not Defteri açar ve penceresini verir. Windows 11'de tüm pencereler tek süreçtedir; sürece değil pencereye bakılır.
+function Notes { @([V]::Apps() | Where-Object { [V]::Class($_) -eq "Notepad" }) }
+function New-Note([string]$File) {
+  $old = Notes; if ($File) { Start-Process notepad "`"$File`"" } else { Start-Process notepad }
+  # Yeni kurulmuş Windows 11'de ilk açılış yarım dakika sürebilir
+  [void](Wait-For { @(Notes | Where-Object { $_ -notin $old }).Count -gt 0 } 45000); Start-Sleep 2
+  $w = Notes | Where-Object { $_ -notin $old } | Select-Object -First 1
+  if (-not $w) { Shot "not-defteri-yok"; throw "Not Defteri penceresi açılamadı" }
+  $w
+}
 function Mac { Get-Process MacMode -EA 0 }
 function Start-Mac([string[]]$A = @("--start")) {
   $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -192,6 +204,7 @@ function Start-Mac([string[]]$A = @("--start")) {
 function Wait-Gone { $sw = [Diagnostics.Stopwatch]::StartNew(); while ((Mac) -and $sw.Elapsed.TotalSeconds -lt 8) { Start-Sleep -Milliseconds 10 }; $sw.ElapsedMilliseconds }
 function Compare-Restored([string]$How) {
   # Kayıtlı değerler yetmez: kullanıcının gördüğü masaüstü (resim, simge ve pencere yerleri) de aynı olmalı
+  [V]::Move($ScreenW - 12, $ScreenH - 90); Start-Sleep -Milliseconds 300 # ipucu balonu ve vurgu karşılaştırmaya girmesin
   $sw = [Diagnostics.Stopwatch]::StartNew()
   do { $diff = [V]::Diff($script:BeforePixels, (Pixels)); $at = $sw.ElapsedMilliseconds; if ($diff -ge 0.3) { Start-Sleep -Milliseconds 100 } } while ($diff -ge 0.3 -and $at -lt 10000)
   Check "$How → ekran ilk hâliyle aynı" ($diff -lt 0.3) ("%{0:N2} fark, {1} ms sonra" -f $diff, $at); Shot "son-$How"
@@ -204,15 +217,13 @@ try {
   $docs = [Environment]::GetFolderPath("MyDocuments"); New-Item -ItemType Directory -Force $docs | Out-Null
   $doc = Join-Path $docs "Bütçe 2027.txt"; "Golden Gate 27 metin denemesi" | Set-Content $doc
   Set-Service WSearch -StartupType Manual -EA 0; Start-Service WSearch -EA 0; Write-Host "Windows Search hizmeti: $((Get-Service WSearch -EA 0).Status)"
-  # Not Defteri yeni kurulmuş bir Windows 11'de ilk kez açılırken yarım dakika bekletebilir
-  $probe = Start-Process notepad -PassThru; [void](Wait-For { Get-Process notepad -EA 0 | Where-Object MainWindowHandle -ne 0 } 45000); Start-Sleep 3
-  $probeWnd = (Get-Process notepad -EA 0 | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
-  if (-not $probeWnd) { Shot "not-defteri-yok"; throw "Deneme penceresi açılamadı" }
+  [V]::Keys(0x1B); Start-Sleep 1 # ilk oturumda kendiliğinden açılan Başlat menüsü kapansın
+  $probeWnd = New-Note
   # Ekranın sağından taşan pencere: Windows, çalışma alanı her değiştiğinde böyle pencereleri içeri çeker
-  $edge = Start-Process notepad -PassThru; [void](Wait-For { $edge.Refresh(); $edge.MainWindowHandle -ne 0 } 20000); Start-Sleep 1; $edgeWnd = $edge.MainWindowHandle
+  $edgeWnd = New-Note
   if ($edgeWnd -eq $probeWnd -or -not $edgeWnd) { throw "İkinci deneme penceresi açılamadı" }
   [void][V]::MoveWindow($edgeWnd, $ScreenW - 560, 200, 620, 300, $true)
-  [void][V]::MoveWindow($probeWnd, 60, 0, 620, 420, $true); [void][V]::Front($probeWnd); Start-Sleep 2
+  [void][V]::MoveWindow($probeWnd, 60, 0, 620, 420, $true); [void][V]::Front($probeWnd); [V]::Move($ScreenW - 12, $ScreenH - 90); Start-Sleep 2
   $script:BeforePixels = Pixels
   $script:Before = State
   Write-Host "Başlangıç:"; $Before | Format-Table -Auto | Out-String | Write-Host
@@ -265,13 +276,13 @@ try {
   Check "Siri penceresi kapandı" ([V]::Find("Siri", $Main.Id) -eq 0)
   [V]::Keys(0x12, 0x20); Start-Sleep 1; Shot "spotlight-1-bos"; Type-Text "bugun gunlerden ne"; Shot "spotlight-2-siriye-sor"; [V]::Keys(0x0D); Start-Sleep 2; Shot "spotlight-3-siri-yaniti"
   Check "Spotlight Siri'ye sordu" ((Get-Content $history -Raw) -match "Bugün \d+"); [V]::Keys(0x1B); Start-Sleep 1
-  $note = Start-Process notepad "`"$doc`"" -PassThru; Start-Sleep 2; $note.Refresh(); $nw = $note.MainWindowHandle; [void][V]::MoveWindow($nw, 120, 160, 620, 300, $true); [void][V]::Front($nw); Start-Sleep 1
+  $nw = New-Note $doc; [void][V]::MoveWindow($nw, 120, 160, 620, 300, $true); [void][V]::Front($nw); Start-Sleep 1
   Set-Clipboard "bos"; Click-Ui "Görünüm"; Start-Sleep -Milliseconds 600; Click-Ui "Görsel Zeka…"; Start-Sleep 2
   $f = [V]::Frame($nw); [V]::Drag($f.l + 4, $f.t + 34, 420, 110); Start-Sleep 3; Shot "gorsel-zeka-1-secim"
   Click-Ui "Metni Kopyala"; Start-Sleep 1; Shot "gorsel-zeka-2-bildirim"; $clip = Get-Clipboard -Raw
   if ($clip -eq "bos") { Write-Host "  [BİLGİ] Bu Windows'ta metin tanıma dili yok ya da metin okunamadı" } else { Check "Görsel Zeka ekrandaki metni okudu" ($clip -match "Golden") $clip }
   if ([V]::Find("Görsel Zeka", $Main.Id) -ne 0) { [V]::Keys(0x1B); Start-Sleep 1 }; Check "Görsel Zeka kapandı" ([V]::Find("Görsel Zeka", $Main.Id) -eq 0)
-  Stop-Process -Id $note.Id -Force; Start-Sleep 1
+  [V]::Close($nw); Start-Sleep 1
   Click-Ui "Apple menüsü"; Start-Sleep -Milliseconds 800; Click-Ui "Mac Mode Ayarları…"; Start-Sleep 2; $st = [V]::Find("Mac Mode Ayarları", $Main.Id); $r = [V]::Frame($st)
   $A = [System.Windows.Automation.AutomationElement]; $win = $A::FromHandle($st); $tab = $win.FindFirst("Descendants", [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, "Görünüm")).Current.BoundingRectangle
   [V]::Click([int]($tab.X + 40), [int]($tab.Y + $tab.Height/2)); Start-Sleep 1; Shot "cam-1-ayar"
@@ -282,7 +293,7 @@ try {
     [V]::Click([int]($b.X + 12 + ($b.Width - 24) * $step[1]), [int]($b.Y + $b.Height/2)); Start-Sleep 2; Shot "cam-2-$($step[0])"
     $s = Get-Content "$env:LOCALAPPDATA\MacMode\settings.json" -Raw | ConvertFrom-Json; Check "Cam sürgüsü: $($step[0])" ([Math]::Abs($s.GlassTint - $step[1]) -lt .06) $s.GlassTint
   }
-  [V]::Keys(0x1B); Start-Sleep 1; Get-Process notepad -EA 0 | Where-Object { $_.MainWindowHandle -ne $probeWnd -and $_.MainWindowHandle -ne $edgeWnd } | Stop-Process -Force
+  [V]::Keys(0x1B); Start-Sleep 1; Notes | Where-Object { $_ -ne $probeWnd -and $_ -ne $edgeWnd } | ForEach-Object { [V]::Close($_) }
   [void][V]::Front($probeWnd); Start-Sleep 4; Ram "Siri ve Görsel Zeka sonrası"
 
   Write-Host "1ba) Mac pencere düğmeleri"
@@ -298,7 +309,7 @@ try {
     Check "Mac düğmeleri: $([V]::Text($w)) [$([V]::Class($w))]" ($o -ne 0 -and -not [V]::Topmost($o)) "pencere $($f.l),$($f.t),$($f.r),$($f.b) örtü $($b.l),$($b.t),$($b.r),$($b.b) öndeki: $([V]::GetForegroundWindow() -eq $w), $late ms"
     Shot ("dugme-2-" + [V]::Class($w)).Replace(".", "").Replace("#", "")
   }
-  $third = Start-Process notepad -PassThru; Start-Sleep 2; $third.Refresh(); $tw = $third.MainWindowHandle
+  $tw = New-Note
   [void][V]::MoveWindow($tw, 300, 160, 560, 380, $true); $front = [V]::Front($tw); Start-Sleep 1; Shot "dugme-2b-ucuncu"
   Write-Host "  Üçüncü pencere: öndeki $front, donmuş $([V]::IsHungAppWindow($tw)), simge $([V]::IsIconic($tw)), örtülü $([V]::Cloaked($tw)), $([V]::Order($tw))"
   $f = [V]::Frame($tw); [V]::Drag($f.l + 280, $f.t + 15, 90, 60); Start-Sleep -Milliseconds 500; $n = [V]::Frame($tw)
@@ -333,6 +344,10 @@ try {
   Check "Açılan pencereler kırmızı düğmeyle kapandı" (-not ([V]::Apps() | Where-Object { [V]::Class($_) -in "CabinetWClass", "ApplicationFrameWindow", "Chrome_WidgetWin_1" }))
   [void][V]::Animations([int]$anim); [void][V]::Front($probeWnd); Start-Sleep 1
 
+  Write-Host "1bc) Açıkken gelen geri yükleme isteği"
+  Start-Process $Exe "--restore" -Wait; Start-Sleep 1; $on = State
+  Check "Açık Mac Mode bozulmadı" ($on.Wallpaper -like "*MacMode*" -and -not $on.TaskbarVisible -and $on.Session -and $on.Cursor -ne $Before.Cursor)
+
   Write-Host "1c) Oyun kipi"
   $seen = [V]::Visible($Main.Id)
   # CreateNoWindow: -WindowStyle Hidden kullanılsaydı form da gizli açılırdı
@@ -348,6 +363,7 @@ try {
   Ram "oyun"
   Stop-Process -Id $game.Id -Force; Start-Sleep 2; Shot "oyun-2-sonra"
   Check "Oyundan sonra katman geri geldi" ([V]::Visible($Main.Id) -ge 2) "$([V]::Visible($Main.Id)) pencere"
+  [void][V]::Front($edgeWnd); [void][V]::Front($probeWnd) # denemeler pencere sırasını karıştırdı: başlangıçtaki sıraya dön
   [void][V]::MoveWindow($probeWnd, 60, 28, 620, 420, $true); Start-Sleep 1 # ölçülen yer: çıkışta eski konumuna dönmeli
 
   Write-Host "2) Ctrl+Shift+Alt+W"
